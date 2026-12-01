@@ -21,10 +21,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($method === 'transfer' && $bank === null) {
             $errors[] = 'Bank untuk transfer wajib dipilih (BSI / Muamalat).';
         }
+        $tanggalLunas = trim((string) ($_POST['tanggal_lunas'] ?? ''));
+        $lunasValid = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalLunas)
+            && checkdate((int) substr($tanggalLunas, 5, 2), (int) substr($tanggalLunas, 8, 2), (int) substr($tanggalLunas, 0, 4));
+        if (!$lunasValid) {
+            $errors[] = 'Tanggal pelunasan tidak valid.';
+        }
         if (!$errors && $id > 0) {
-            run('UPDATE qmas_transactions SET payment_status=?, bank=?, lunas_date=NOW() WHERE id=?', [$method, $bank, $id]);
-            activity('qmas', 'Melunasi piutang #' . $id . ' via ' . payment_label($method, $bank));
-            flash_set('success', 'Piutang berhasil dilunasi via ' . payment_label($method, $bank) . '.');
+            $lunasAt = $tanggalLunas . ' ' . date('H:i:s');
+            run('UPDATE qmas_transactions SET payment_status=?, bank=?, lunas_date=? WHERE id=?', [$method, $bank, $lunasAt, $id]);
+            activity('qmas', 'Melunasi piutang #' . $id . ' via ' . payment_label($method, $bank) . ' · tgl ' . $tanggalLunas);
+            flash_set('success', 'Piutang berhasil dilunasi via ' . payment_label($method, $bank) . ' pada tanggal ' . $tanggalLunas . '.');
             redirect('/modules/qmas/transaksi.php');
         }
     }
@@ -292,6 +299,11 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="modal-body">
                     <div class="alert alert-light py-2 small mb-3">Transaksi: <b id="lunasNo"></b></div>
                     <div class="mb-3">
+                        <label class="form-label small fw-semibold" for="lunasTanggal">Tanggal Pelunasan</label>
+                        <input type="date" name="tanggal_lunas" id="lunasTanggal" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        <div class="form-text small">Tanggal pembayaran piutang; tampil di kolom Tgl Lunas pada laporan.</div>
+                    </div>
+                    <div class="mb-3">
                         <label class="form-label small fw-semibold">Metode Pembayaran</label>
                         <select name="pay_method" id="lunasMethod" class="form-select">
                             <option value="tunai">Tunai</option>
@@ -385,6 +397,7 @@ if (typeof bootstrap !== 'undefined') {
         btn.addEventListener('click', function () {
             document.getElementById('lunasId').value = btn.dataset.id;
             document.getElementById('lunasNo').textContent = btn.dataset.no;
+            document.getElementById('lunasTanggal').value = '<?= date('Y-m-d') ?>';
             document.getElementById('lunasMethod').value = 'tunai';
             document.getElementById('lunasBank').value = '';
             toggleLunasBank();
