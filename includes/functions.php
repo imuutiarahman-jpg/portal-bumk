@@ -84,8 +84,10 @@ function qmas_recalc_stock(): void
     // Tukar barang dihitung bila tabel sudah tersedia (migrasi sudah dijalankan).
     $tukarSql = '';
     try {
-        $ada = (int) val("SELECT COUNT(*) FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='qmas_stock_exchanges'");
-        if ($ada > 0) {
+        // Pakai SHOW TABLES (bukan information_schema) agar tetap jalan pada hosting
+        // dengan hak akses terbatas.
+        $ada = row("SHOW TABLES LIKE 'qmas_stock_exchanges'");
+        if ($ada) {
             $tukarSql = "
              - COALESCE((
                  SELECT SUM(e.`qty_out`) FROM `qmas_stock_exchanges` e
