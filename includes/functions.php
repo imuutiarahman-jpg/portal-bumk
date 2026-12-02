@@ -207,8 +207,23 @@ function activity(string $action, string $description): void
 function transaction_no(string $prefix, string $table, string $column): string
 {
     $date = date('Ymd');
-    $last = val("SELECT COUNT(*) FROM $table WHERE DATE(created_at) = CURDATE()");
-    return $prefix . '-' . $date . '-' . str_pad((int) $last + 1, 4, '0', STR_PAD_LEFT);
+    $base = $prefix . '-' . $date . '-';
+
+    // Nomor berikutnya diambil dari suffix terbesar yang benar-benar sudah dipakai,
+    // bukan dari COUNT(*) — COUNT bisa turun saat transaksi dihapus dan memicu duplikat.
+    $last = (int) val(
+        "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX($column, '-', -1) AS UNSIGNED)), 0)
+         FROM $table WHERE $column LIKE ?",
+        [$base . '%']
+    );
+
+    // Jaga-jaga bila ada nomor lama/import yang tidak mengikuti pola: cari yang kosong.
+    for ($i = 1; $i <= 100; $i++) {
+        $no = $base . str_pad((string) ($last + $i), 4, '0', STR_PAD_LEFT);
+        $used = (int) val("SELECT COUNT(*) FROM $table WHERE $column = ?", [$no]);
+        if ($used === 0) return $no;
+    }
+    return $base . str_pad((string) ($last + 101), 4, '0', STR_PAD_LEFT);
 }
 
 function option_selected($current, $value): string

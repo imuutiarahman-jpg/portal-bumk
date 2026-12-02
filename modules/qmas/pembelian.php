@@ -90,7 +90,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo = db();
         $pdo->beginTransaction();
         try {
-            $no = 'PO-' . date('Ymd') . '-' . str_pad((string) ((int) val('SELECT COUNT(*) FROM qmas_purchases WHERE DATE(created_at)=CURDATE()') + 1), 4, '0', STR_PAD_LEFT);
+            // Sama seperti transaction_no(): pakai suffix terbesar, bukan COUNT(*),
+            // agar nota yang dihapus tidak memicu nomor duplikat.
+            $base = 'PO-' . date('Ymd') . '-';
+            $last = (int) val(
+                "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX(purchase_no, '-', -1) AS UNSIGNED)), 0)
+                 FROM qmas_purchases WHERE purchase_no LIKE ?",
+                [$base . '%']
+            );
+            $no = $base . str_pad((string) ($last + 1), 4, '0', STR_PAD_LEFT);
+            while ((int) val('SELECT COUNT(*) FROM qmas_purchases WHERE purchase_no=?', [$no]) > 0) {
+                $last++;
+                $no = $base . str_pad((string) ($last + 1), 4, '0', STR_PAD_LEFT);
+            }
             $total = 0;
             foreach ($items as $it) $total += $it['subtotal'];
 
