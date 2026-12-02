@@ -136,11 +136,86 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         redirect('/modules/qmas/stok.php#galon');
     }
+
+    if ($action === 'tukar_barang') {
+        $errs = [];
+        $tanggal = trim((string) ($_POST['exchange_date'] ?? ''));
+        $validTanggal = preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)
+            && checkdate((int) substr($tanggal, 5, 2), (int) substr($tanggal, 8, 2), (int) substr($tanggal, 0, 4));
+        if (!$validTanggal) $errs[] = 'Tanggal tukar tidak valid.';
+
+        $outId = (int) ($_POST['product_out_id'] ?? 0);
+        $inId  = (int) ($_POST['product_in_id'] ?? 0);
+        $qtyOut = max(0, (int) ($_POST['qty_out'] ?? 0));
+        $qtyIn  = max(0, (int) ($_POST['qty_in'] ?? 0));
+        $party  = clean($_POST['party'] ?? '');
+        $notes  = clean($_POST['notes'] ?? '');
+
+        $allowed = [];
+        foreach (all("SELECT id, stock FROM qmas_products WHERE is_active=1 AND (kind <> 'galon' OR kind IS NULL)") as $p) {
+            $allowed[$p['id']] = (int) $p['stock'];
+        }
+        if ($outId < 1 || $qtyOut < 1) $errs[] = 'Produk dan jumlah yang dikeluarkan wajib diisi.';
+        if ($outId && !isset($allowed[$outId])) $errs[] = 'Produk yang dikeluarkan tidak valid.';
+        if ($outId === $inId) $errs[] = 'Produk keluar dan masuk tidak boleh sama.';
+        if ($inId && !isset($allowed[$inId])) $errs[] = 'Produk yang masuk tidak valid.';
+        if ($inId > 0 && $qtyIn < 1) $errs[] = 'Jumlah produk masuk wajib diisi.';
+        if ($inId < 1 && $qtyIn > 0) $errs[] = 'Pilih produk masuk terlebih dahulu.';
+        if (!$errs && $qtyOut > ($allowed[$outId] ?? 0)) $errs[] = 'Stok produk yang dikeluarkan tidak mencukupi.';
+
+        if (!$errs) {
+            try {
+                run('INSERT INTO qmas_stock_exchanges (exchange_date,product_out_id,qty_out,product_in_id,qty_in,party,notes,user_id) VALUES (?,?,?,?,?,?,?,?)',
+                    [$tanggal . ' ' . date('H:i:s'), $outId, $qtyOut, $inId > 0 ? $inId : null,
+                     $inId > 0 ? $qtyIn : 0, $party, $notes, current_user()['id']]);
+                qmas_recalc_stock();
+                activity('qmas', 'Tukar barang: keluar ' . $qtyOut . ' unit produk #' . $outId
+                    . ($inId > 0 ? ', masuk ' . $qtyIn . ' unit produk #' . $inId : ''));
+                flash_set('success', 'Tukar barang berhasil dicatat. Stok sudah diperbarui.');
+            } catch (Throwable $e) {
+                flash_set('danger', 'Gagal mencatat tukar barang: ' . $e->getMessage());
+            }
+        } else {
+            foreach ($errs as $err) flash_set('danger', $err);
+        }
+        redirect('/modules/qmas/stok.php#tukar');
+    }
+
+    if ($action === 'hapus_tukar_barang') {
+        $id = (int) ($_POST['id'] ?? 0);
+        $ex = $id > 0 ? row('SELECT * FROM qmas_stock_exchanges WHERE id=?', [$id]) : null;
+        if (!$ex) {
+            flash_set('danger', 'Data tukar barang tidak ditemukan.');
+        } else {
+            try {
+                run('DELETE FROM qmas_stock_exchanges WHERE id=?', [$id]);
+                qmas_recalc_stock();
+                activity('qmas', 'Hapus catatan tukar barang #' . $id);
+                flash_set('success', 'Catatan tukar barang dihapus. Stok dihitung ulang.');
+            } catch (Throwable $e) {
+                flash_set('danger', 'Gagal menghapus catatan: ' . $e->getMessage());
+            }
+        }
+        redirect('/modules/qmas/stok.php#tukar');
+    }
 }
 
 $products = all('SELECT * FROM qmas_products WHERE is_active = 1 ORDER BY kind, name');
+$barangProducts = all("SELECT * FROM qmas_products WHERE is_active=1 AND (kind <> 'galon' OR kind IS NULL) ORDER BY name");
 $allProducts = $products;
 $exchanges = all('SELECT g.*, u.full_name FROM qmas_gallon_exchanges g LEFT JOIN users u ON u.id=g.user_id ORDER BY exchange_date DESC LIMIT 20');
+$exchangeBarang = [];
+$exchangeError = '';
+try {
+    $exchangeBarang = all('SELECT ex.*, po.name product_out, pi.name product_in, u.full_name
+        FROM qmas_stock_exchanges ex
+        LEFT JOIN qmas_products po ON po.id=ex.product_out_id
+        LEFT JOIN qmas_products pi ON pi.id=ex.product_in_id
+        LEFT JOIN users u ON u.id=ex.user_id
+        ORDER BY ex.exchange_date DESC LIMIT 20');
+} catch (Throwable $e) {
+    $exchangeError = 'Tabel Tukar Barang belum tersedia. Jalankan sql/update_qmas_stock_exchanges.sql.';
+}
 $totalStock = val('SELECT COALESCE(SUM(stock),0) FROM qmas_products WHERE is_active = 1');
 $lowProducts = all('SELECT name, stock, min_stock FROM qmas_products WHERE is_active=1 ORDER BY (stock - min_stock) ASC LIMIT 5');
 $lowLabels = []; $lowData = []; $lowColors = [];
@@ -168,6 +243,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <ul class="nav nav-tabs mb-3" role="tablist">
     <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#stok">Stok Kemasan</button></li>
     <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#galon">Tukar Galon Kosong</button></li>
+    <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tukar">Tukar Barang</button></li>
 </ul>
 
 <div class="tab-content">
@@ -273,6 +349,52 @@ require_once __DIR__ . '/../../includes/header.php';
                             data-full="<?= angka($g['full_out']) ?>"
                             data-empty="<?= angka($g['empty_in']) ?>"
                             aria-label="Hapus catatan tukar galon <?= e($g['customer_name']) ?>"><i class="bi bi-trash"></i> Hapus</button></td>
+                    </tr><?php endforeach; ?></tbody>
+                </table></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="tab-pane fade" id="tukar">
+    <div class="row g-3">
+        <div class="col-lg-4">
+            <div class="card content-card">
+                <div class="card-header">Catat Tukar Barang</div>
+                <div class="card-body">
+                    <?php if ($exchangeError): ?><div class="alert alert-warning small"><?= e($exchangeError) ?></div><?php endif; ?>
+                    <form method="post">
+                        <?php csrf_field(); ?>
+                        <input type="hidden" name="action" value="tukar_barang">
+                        <div class="mb-2"><label class="form-label small fw-semibold">Tanggal</label><input type="date" name="exchange_date" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Produk Keluar</label><select name="product_out_id" class="form-select form-select-sm" required><option value="">-- Pilih --</option><?php foreach ($barangProducts as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['name']) ?> (stok <?= angka($p['stock']) ?>)</option><?php endforeach; ?></select></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Jumlah Keluar</label><input type="number" name="qty_out" class="form-control form-control-sm" min="1" value="1" required></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Produk Masuk (opsional)</label><select name="product_in_id" class="form-select form-select-sm"><option value="">-- Tidak ada --</option><?php foreach ($barangProducts as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['name']) ?></option><?php endforeach; ?></select></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Jumlah Masuk</label><input type="number" name="qty_in" class="form-control form-control-sm" min="0" value="0"></div>
+                        <div class="mb-2"><label class="form-label small fw-semibold">Pihak / Unit Terkait</label><input name="party" class="form-control form-control-sm" placeholder="mis. Fakultas Agama Islam"></div>
+                        <div class="mb-3"><label class="form-label small fw-semibold">Catatan</label><input name="notes" class="form-control form-control-sm"></div>
+                        <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--qmas)"><i class="bi bi-arrow-left-right"></i> Simpan Tukar</button>
+                        <div class="form-text small mt-2">Tidak masuk omzet/transaksi. Stok berkurang untuk produk keluar dan bertambah untuk produk masuk.</div>
+                    </form>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-8">
+            <div class="card content-card">
+                <div class="card-header">Riwayat Tukar Barang</div>
+                <div class="table-responsive"><table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Tanggal</th><th>Keluar</th><th class="text-end">Qty</th><th>Masuk</th><th class="text-end">Qty</th><th>Pihak</th><th>Catatan</th><th></th></tr></thead>
+                    <tbody>
+                    <?php if (!$exchangeBarang): ?><tr><td colspan="8" class="empty-state">Belum ada tukar barang.</td></tr><?php endif; ?>
+                    <?php foreach ($exchangeBarang as $ex): ?><tr>
+                        <td class="small"><?= tgl($ex['exchange_date'], true) ?></td>
+                        <td class="small"><?= e($ex['product_out'] ?? '-') ?></td>
+                        <td class="text-end text-danger fw-semibold">-<?= angka($ex['qty_out']) ?></td>
+                        <td class="small"><?= e($ex['product_in'] ?? '-') ?></td>
+                        <td class="text-end text-success fw-semibold"><?= $ex['qty_in'] > 0 ? '+' . angka($ex['qty_in']) : '-' ?></td>
+                        <td class="small"><?= e($ex['party']) ?></td>
+                        <td class="small text-muted"><?= e($ex['notes']) ?></td>
+                        <td><form method="post" onsubmit="return confirm('Hapus catatan tukar ini? Stok akan dihitung ulang.');"><?php csrf_field(); ?><input type="hidden" name="action" value="hapus_tukar_barang"><input type="hidden" name="id" value="<?= $ex['id'] ?>"><button class="btn btn-sm btn-outline-danger py-0"><i class="bi bi-trash"></i></button></form></td>
                     </tr><?php endforeach; ?></tbody>
                 </table></div>
             </div>

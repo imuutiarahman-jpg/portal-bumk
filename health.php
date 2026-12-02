@@ -34,7 +34,7 @@ if ($pdo) {
     $tables = [
         'units', 'users', 'activity_logs',
         'qmas_products', 'qmas_transactions', 'qmas_transaction_items', 'qmas_gallon_exchanges',
-        'qmas_purchases', 'qmas_purchase_items',
+        'qmas_stock_exchanges', 'qmas_purchases', 'qmas_purchase_items',
         'sm_categories', 'sm_products', 'sm_transactions', 'sm_transaction_items',
         'sm_purchases', 'sm_purchase_items', 'sm_catalog_summary',
         'daqam_categories', 'daqam_menu', 'daqam_ingredients', 'daqam_recipes',

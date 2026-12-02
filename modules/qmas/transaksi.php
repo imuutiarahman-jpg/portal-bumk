@@ -80,7 +80,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($customer === '') $errors[] = 'Nama pelanggan/unit tujuan wajib diisi.';
         if (!in_array($type, ['fakultas', 'mahasiswa', 'umum'], true)) $type = 'umum';
-        if (!in_array($status, ['tunai', 'transfer', 'piutang'], true)) $status = 'tunai';
+        if (!in_array($status, ['tunai', 'transfer', 'piutang', 'sumbangan'], true)) $status = 'tunai';
 
         $bank = payment_bank($status, $_POST['bank'] ?? null);
         if ($status === 'transfer' && $bank === null) {
@@ -94,8 +94,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($pid > 0 && $qty > 0) {
                 $p = row('SELECT * FROM qmas_products WHERE id=?', [$pid]);
                 if (!$p) { $errors[] = 'Produk tidak ditemukan.'; continue; }
+                if ($status === 'sumbangan' && ($p['kind'] ?? '') === 'galon') {
+                    $errors[] = 'Produk galon tidak bisa dicatat sebagai sumbangan.';
+                    continue;
+                }
                 if ($qty > (int) $p['stock']) { $errors[] = 'Stok ' . $p['name'] . ' tidak mencukupi.'; continue; }
-                $items[] = ['product' => $p, 'qty' => $qty, 'subtotal' => (float) $p['price'] * $qty];
+                // Sumbangan adalah barang keluar non-penjualan: tidak ada harga, tidak masuk omzet/laba.
+                $price = $status === 'sumbangan' ? 0.0 : (float) $p['price'];
+                $items[] = ['product' => $p, 'qty' => $qty, 'price' => $price, 'subtotal' => $price * $qty];
             }
         }
         if (!$items) $errors[] = 'Tambahkan minimal satu produk dengan jumlah lebih dari 0.';
@@ -114,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 foreach ($items as $it) {
                     run('INSERT INTO qmas_transaction_items (transaction_id,product_id,quantity,unit_price,subtotal) VALUES (?,?,?,?,?)',
-                        [$trxId, $it['product']['id'], $it['qty'], $it['product']['price'], $it['subtotal']]);
+                        [$trxId, $it['product']['id'], $it['qty'], $it['price'], $it['subtotal']]);
                 }
                 qmas_recalc_stock();
                 $pdo->commit();
@@ -138,7 +144,7 @@ if (!empty($_GET['detail'])) {
 }
 
 $filterStatus = $_GET['status'] ?? '';
-if (!in_array($filterStatus, ['tunai', 'transfer', 'piutang'], true)) $filterStatus = '';
+if (!in_array($filterStatus, ['tunai', 'transfer', 'piutang', 'sumbangan'], true)) $filterStatus = '';
 $q = trim(clean($_GET['q'] ?? ''));
 $conditions = [];
 $params = [];
@@ -204,6 +210,7 @@ require_once __DIR__ . '/../../includes/header.php';
                                 <option value="tunai">Tunai</option>
                                 <option value="transfer">Transfer</option>
                                 <option value="piutang">Piutang</option>
+                                <option value="sumbangan">Sumbangan</option>
                             </select>
                         </div>
                     </div>
@@ -218,7 +225,7 @@ require_once __DIR__ . '/../../includes/header.php';
                     <label class="form-label small fw-semibold">Item Penjualan</label>
                     <div id="itemRows">
                         <div class="row g-2 item-row mb-2">
-                            <div class="col-8"><select name="product_id[]" class="form-select form-select-sm" required><?php foreach ($products as $p): ?><option value="<?= $p['id'] ?>"><?= e($p['name']) ?> (<?= rupiah($p['price']) ?>)</option><?php endforeach; ?></select></div>
+                            <div class="col-8"><select name="product_id[]" class="form-select form-select-sm" required><?php foreach ($products as $p): ?><option value="<?= $p['id'] ?>" data-kind="<?= e($p['kind']) ?>"><?= e($p['name']) ?> (<?= rupiah($p['price']) ?>)</option><?php endforeach; ?></select></div>
                             <div class="col-4"><input type="number" name="quantity[]" class="form-control form-control-sm" min="1" value="1" required></div>
                         </div>
                     </div>
@@ -244,6 +251,7 @@ require_once __DIR__ . '/../../includes/header.php';
                         <a href="<?= base_url('/modules/qmas/transaksi.php?status=tunai' . ($q !== '' ? '&q=' . urlencode($q) : '')) ?>" class="btn btn-outline-success <?= $filterStatus==='tunai'?'active':'' ?>">Tunai</a>
                         <a href="<?= base_url('/modules/qmas/transaksi.php?status=transfer' . ($q !== '' ? '&q=' . urlencode($q) : '')) ?>" class="btn btn-outline-primary <?= $filterStatus==='transfer'?'active':'' ?>">Transfer</a>
                         <a href="<?= base_url('/modules/qmas/transaksi.php?status=piutang' . ($q !== '' ? '&q=' . urlencode($q) : '')) ?>" class="btn btn-outline-warning <?= $filterStatus==='piutang'?'active':'' ?>">Piutang</a>
+                        <a href="<?= base_url('/modules/qmas/transaksi.php?status=sumbangan' . ($q !== '' ? '&q=' . urlencode($q) : '')) ?>" class="btn btn-outline-info <?= $filterStatus==='sumbangan'?'active':'' ?>">Sumbangan</a>
                     </div>
                 </div>
             </div>
@@ -375,6 +383,7 @@ document.getElementById('addRow').addEventListener('click', function () {
     var row = wrap.querySelector('.item-row').cloneNode(true);
     row.querySelector('input[name="quantity[]"]').value = 1;
     wrap.appendChild(row);
+    toggleSumbanganProducts();
 });
 
 // Tampilkan pilihan bank hanya saat status Transfer (form transaksi baru)
@@ -389,6 +398,27 @@ function toggleBank() {
 }
 statusSelect.addEventListener('change', toggleBank);
 toggleBank();
+
+// Sumbangan tidak memakai produk galon — sembunyikan pilihannya dari form.
+function toggleSumbanganProducts() {
+    var isSumbangan = statusSelect.value === 'sumbangan';
+    document.querySelectorAll('#itemRows select[name="product_id[]"]').forEach(function (sel) {
+        var firstNonGalon = null;
+        sel.querySelectorAll('option').forEach(function (opt) {
+            if (opt.dataset.kind === 'galon') {
+                opt.disabled = isSumbangan;
+            } else if (firstNonGalon === null) {
+                firstNonGalon = opt.value;
+            }
+        });
+        if (isSumbangan) {
+            var chosen = sel.options[sel.selectedIndex];
+            if (!chosen || chosen.disabled) sel.value = firstNonGalon || '';
+        }
+    });
+}
+statusSelect.addEventListener('change', toggleSumbanganProducts);
+toggleSumbanganProducts();
 
 // Modal pelunasan piutang (hanya kalau Bootstrap tersedia)
 if (typeof bootstrap !== 'undefined') {

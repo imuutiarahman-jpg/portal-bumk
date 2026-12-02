@@ -23,6 +23,7 @@ DROP TABLE IF EXISTS `sm_categories`;
 DROP TABLE IF EXISTS `qmas_purchase_items`;
 DROP TABLE IF EXISTS `qmas_purchases`;
 DROP TABLE IF EXISTS `qmas_gallon_exchanges`;
+DROP TABLE IF EXISTS `qmas_stock_exchanges`;
 DROP TABLE IF EXISTS `qmas_transaction_items`;
 DROP TABLE IF EXISTS `qmas_transactions`;
 DROP TABLE IF EXISTS `qmas_products`;
@@ -96,7 +97,7 @@ CREATE TABLE `qmas_transactions` (
     `transaction_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `customer_name` VARCHAR(120) NOT NULL,
     `customer_type` ENUM('fakultas','mahasiswa','umum') NOT NULL DEFAULT 'umum',
-    `payment_status` ENUM('tunai','transfer','piutang') NOT NULL DEFAULT 'tunai',
+    `payment_status` ENUM('tunai','transfer','piutang','sumbangan') NOT NULL DEFAULT 'tunai',
     `bank` ENUM('BSI','MUAMALAT') NULL DEFAULT NULL,
     `lunas_date` DATETIME NULL,
     `setor_date` DATETIME NULL,
@@ -155,6 +156,22 @@ CREATE TABLE `qmas_gallon_exchanges` (
     `notes` VARCHAR(255) NULL,
     `user_id` INT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `qmas_stock_exchanges` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `exchange_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `product_out_id` INT NOT NULL,
+    `qty_out` INT NOT NULL,
+    `product_in_id` INT NULL,
+    `qty_in` INT NOT NULL DEFAULT 0,
+    `party` VARCHAR(120) NULL,
+    `notes` VARCHAR(255) NULL,
+    `user_id` INT NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (`product_out_id`) REFERENCES `qmas_products`(`id`) ON DELETE RESTRICT,
+    FOREIGN KEY (`product_in_id`) REFERENCES `qmas_products`(`id`) ON DELETE RESTRICT,
     FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

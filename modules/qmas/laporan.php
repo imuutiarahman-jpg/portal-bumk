@@ -13,8 +13,12 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
 
 $rows = all('SELECT * FROM qmas_transactions WHERE DATE(transaction_date) BETWEEN ? AND ? ORDER BY transaction_date DESC', [$from, $to]);
 $sumTotal = 0; $sumLunas = 0; $sumPiutang = 0; $sumTunai = 0; $sumTransfer = 0;
+$trxCount = 0;
 $perBank = ['BSI' => 0, 'MUAMALAT' => 0];
 foreach ($rows as $r) {
+    // Sumbangan tampil di tabel, tetapi bukan penjualan: tidak masuk omzet/laba.
+    if ($r['payment_status'] === 'sumbangan') continue;
+    $trxCount++;
     $amount = (float) $r['total_amount'];
     $status = qmas_laporan_status($r['payment_status'], $r['transaction_date']);
     $sumTotal += $amount;
@@ -30,16 +34,17 @@ foreach ($rows as $r) {
         }
     }
 }
-$kinds = all('SELECT p.kind, SUM(i.quantity) qty FROM qmas_transaction_items i JOIN qmas_products p ON p.id=i.product_id JOIN qmas_transactions t ON t.id=i.transaction_id WHERE DATE(t.transaction_date) BETWEEN ? AND ? GROUP BY p.kind', [$from,$to]);
-$costs = row('SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) hpp, COALESCE(SUM(i.subtotal - i.quantity*i.unit_cost),0) laba
+$kinds = all("SELECT p.kind, SUM(i.quantity) qty FROM qmas_transaction_items i JOIN qmas_products p ON p.id=i.product_id JOIN qmas_transactions t ON t.id=i.transaction_id WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan' GROUP BY p.kind", [$from,$to]);
+$costs = row("SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) hpp, COALESCE(SUM(i.subtotal - i.quantity*i.unit_cost),0) laba
               FROM qmas_transaction_items i JOIN qmas_transactions t ON t.id=i.transaction_id
-              WHERE DATE(t.transaction_date) BETWEEN ? AND ?', [$from,$to]);
+              WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan'", [$from,$to]);
 $costMap = [];
 foreach (all('SELECT transaction_id, SUM(quantity*unit_cost) hpp FROM qmas_transaction_items GROUP BY transaction_id') as $c) {
     $costMap[$c['transaction_id']] = (float) $c['hpp'];
 }
 $trendMap = [];
 foreach ($rows as $r) {
+    if ($r['payment_status'] === 'sumbangan') continue;
     $k = date('M Y', strtotime($r['transaction_date']));
     $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount'];
 }
@@ -95,7 +100,7 @@ document.getElementById('btnFilter').addEventListener('click', function () {
 
 <div class="row g-3 mb-3 row-cols-1 row-cols-sm-2 row-cols-lg-3 row-cols-xl-6">
     <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">TOTAL OMZET</span><div class="kpi-value text-primary"><?= rupiah($sumTotal) ?></div></div></div>
-    <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">JUMLAH TRANSAKSI</span><div class="kpi-value"><?= angka(count($rows)) ?></div></div></div>
+    <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">JUMLAH TRANSAKSI</span><div class="kpi-value"><?= angka($trxCount) ?></div></div></div>
     <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">TUNAI</span><div class="kpi-value text-success"><?= rupiah($sumTunai) ?></div><div class="kpi-foot">Mulai <?= date('d M Y', strtotime(LAPORAN_TUNAI_SEJAK)) ?></div></div></div>
     <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">TRANSFER</span><div class="kpi-value text-primary"><?= rupiah($sumTransfer) ?></div><div class="kpi-foot">Termasuk tunai sebelum <?= date('d M Y', strtotime(LAPORAN_TUNAI_SEJAK)) ?></div></div></div>
     <div class="col"><div class="card kpi-card p-3"><span class="kpi-label">PIUTANG</span><div class="kpi-value text-warning"><?= rupiah($sumPiutang) ?></div></div></div>

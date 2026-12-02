@@ -20,7 +20,7 @@ $rows = all("SELECT DATE_FORMAT(transaction_date,'%Y-%m') AS periode,
                     COALESCE(SUM(CASE WHEN bank='MUAMALAT' THEN total_amount ELSE 0 END),0) AS muamalat,
                     COALESCE(SUM(CASE WHEN payment_status='piutang' THEN total_amount ELSE 0 END),0) AS piutang
              FROM qmas_transactions
-             WHERE DATE(transaction_date) BETWEEN ? AND ?
+             WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
              GROUP BY DATE_FORMAT(transaction_date,'%Y-%m')
              ORDER BY periode", [$from, $to]);
 
@@ -28,7 +28,7 @@ $labaRows = all("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') AS periode,
                         COALESCE(SUM(i.subtotal - i.quantity * i.unit_cost),0) AS laba
                  FROM qmas_transaction_items i
                  JOIN qmas_transactions t ON t.id = i.transaction_id
-                 WHERE DATE(t.transaction_date) BETWEEN ? AND ?
+                 WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan'
                  GROUP BY DATE_FORMAT(t.transaction_date,'%Y-%m')", [$from, $to]);
 $labaMap = [];
 foreach ($labaRows as $l) $labaMap[$l['periode']] = (float) $l['laba'];

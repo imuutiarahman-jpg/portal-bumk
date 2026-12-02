@@ -74,7 +74,7 @@ $presets = [
 
 /* Sumber data tiap unit (dipakai berulang, aman per unit). */
 $unitSources = [
-    'qmas' => ['table' => 'qmas_transactions', 'date' => 'transaction_date', 'filter' => ''],
+    'qmas' => ['table' => 'qmas_transactions', 'date' => 'transaction_date', 'filter' => "payment_status <> 'sumbangan' AND "],
     'smcorner' => ['table' => 'sm_transactions', 'date' => 'transaction_date', 'filter' => ''],
     'daqam' => ['table' => 'daqam_orders', 'date' => 'order_date', 'filter' => "status='selesai' AND "],
 ];
@@ -122,7 +122,7 @@ if ($saColumn('qmas_transaction_items', 'unit_cost')) {
     $labaQ = (float) $saSafe('Laba Qmas', function () use ($from, $to) {
         return val("SELECT COALESCE(SUM(i.subtotal - i.quantity*i.unit_cost),0)
             FROM qmas_transaction_items i JOIN qmas_transactions t ON t.id=i.transaction_id
-            WHERE DATE(t.transaction_date) BETWEEN ? AND ?", [$from, $to]);
+            WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan'", [$from, $to]);
     }, 0);
 } else {
     $saIssues[] = 'Laba Qmas dilewati (kolom unit_cost belum ada)';
@@ -174,7 +174,7 @@ $tagihan = $piutang + $hutang;
    ================================================================== */
 $trendOmzet = $saSafe('Tren omzet', function () use ($from, $to) {
     return all("SELECT DATE_FORMAT(waktu,'%Y-%m') periode, SUM(total) omzet FROM (
-          SELECT transaction_date waktu, total_amount total FROM qmas_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
+          SELECT transaction_date waktu, total_amount total FROM qmas_transactions WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
           UNION ALL SELECT transaction_date, total_amount FROM sm_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
           UNION ALL SELECT order_date, total_amount FROM daqam_orders WHERE status='selesai' AND DATE(order_date) BETWEEN ? AND ?
         ) x GROUP BY periode ORDER BY periode", [$from, $to, $from, $to, $from, $to]);
@@ -185,7 +185,7 @@ if ($grandLaba != 0 || ($saColumn('qmas_transaction_items', 'unit_cost') && $saC
     $trendLaba = $saSafe('Tren laba', function () use ($from, $to) {
         return all("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') periode, SUM(i.subtotal - i.quantity*i.unit_cost) laba
               FROM qmas_transaction_items i JOIN qmas_transactions t ON t.id=i.transaction_id
-              WHERE DATE(t.transaction_date) BETWEEN ? AND ? GROUP BY periode
+              WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan' GROUP BY periode
             UNION ALL
               SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') AS periode, SUM(i.subtotal - i.quantity*i.unit_cost) AS laba
               FROM sm_transaction_items i JOIN sm_transactions t ON t.id=i.transaction_id
@@ -220,7 +220,7 @@ $methodLabel = static function (string $status): string {
 
 $payRows = $saSafe('Komposisi pembayaran', function () use ($from, $to) {
     return all("SELECT " . qmas_laporan_status_sql() . " status, bank, total_amount FROM qmas_transactions
-            WHERE DATE(transaction_date) BETWEEN ? AND ?
+            WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
         UNION ALL
         SELECT payment_method, NULL, total_amount FROM sm_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
         UNION ALL

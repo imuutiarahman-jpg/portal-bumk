@@ -81,6 +81,29 @@ function last_id(): int
  */
 function qmas_recalc_stock(): void
 {
+    // Tukar barang dihitung bila tabel sudah tersedia (migrasi sudah dijalankan).
+    $tukarSql = '';
+    try {
+        $ada = (int) val("SELECT COUNT(*) FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='qmas_stock_exchanges'");
+        if ($ada > 0) {
+            $tukarSql = "
+             - COALESCE((
+                 SELECT SUM(e.`qty_out`) FROM `qmas_stock_exchanges` e
+                 WHERE e.`product_out_id` = p.`id`
+                   AND e.`exchange_date` <= NOW()
+                   AND (p.`opening_stock_date` IS NULL OR e.`exchange_date` > p.`opening_stock_date`)
+             ), 0)
+             + COALESCE((
+                 SELECT SUM(e.`qty_in`) FROM `qmas_stock_exchanges` e
+                 WHERE e.`product_in_id` = p.`id`
+                   AND e.`exchange_date` <= NOW()
+                   AND (p.`opening_stock_date` IS NULL OR e.`exchange_date` > p.`opening_stock_date`)
+             ), 0)";
+        }
+    } catch (Throwable $e) {
+        $tukarSql = '';
+    }
+
     run('UPDATE `qmas_products` p
          SET `stock` = GREATEST(0,
              p.`opening_stock`
@@ -97,8 +120,9 @@ function qmas_recalc_stock(): void
                  WHERE i.`product_id` = p.`id`
                    AND t.`transaction_date` <= NOW()
                    AND (p.`opening_stock_date` IS NULL OR t.`transaction_date` > p.`opening_stock_date`)
-             ), 0)
-         )');
+             ), 0)'
+        . $tukarSql .
+        ')');
 }
 
 function unit_by_code(string $code): ?array
@@ -197,8 +221,9 @@ function payment_label(string $status, ?string $bank = null): string
     return match ($status) {
         'tunai'    => 'Tunai',
         'transfer' => 'Transfer' . ($bank ? ' (' . $bank . ')' : ''),
-        'piutang'  => 'Piutang',
-        'lunas'    => 'Lunas', // fallback data lama sebelum migrasi
+        'piutang'   => 'Piutang',
+        'sumbangan' => 'Sumbangan',
+        'lunas'     => 'Lunas', // fallback data lama sebelum migrasi
         default    => ucfirst($status),
     };
 }
@@ -209,6 +234,7 @@ function payment_badge(string $status): string
         'tunai', 'lunas' => 'success',
         'transfer'       => 'primary',
         'piutang'        => 'warning',
+        'sumbangan'      => 'info',
         default          => 'secondary',
     };
 }

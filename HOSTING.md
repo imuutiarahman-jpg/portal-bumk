@@ -45,6 +45,8 @@ Buka phpMyAdmin hosting → pilih database → tab **Import**.
 10. `sql/update_qmas_opening_stock_date.sql` (stok awal bertanggal; lewati jika kolom sudah ada)
 11. `sql/update_qmas_pembelian_lunas.sql` (kolom `lunas_date` nota pembelian; lewati jika kolom sudah ada)
 12. Opsional: `sql/update_qmas_setor_tunai_lama.sql` (ubah transaksi tunai sebelum 24 Nov 2026 jadi transfer di database)
+13. `sql/update_qmas_sumbangan.sql` (status `sumbangan` pada `qmas_transactions`)
+14. `sql/update_qmas_stock_exchanges.sql` (tabel tukar barang non-galon — wajib agar tombol Hitung Ulang Stok tidak mengabaikan tukar barang)
 
 > Catatan: nomor 4 dan 6 memakai `CREATE PROCEDURE`. Jika user hosting tidak boleh membuat routine, gunakan `sql/migrasi_tanpa_prosedur.sql` (jalankan hanya baris untuk kolom yang belum ada).
 
