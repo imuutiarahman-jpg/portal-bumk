@@ -391,6 +391,18 @@ body.public-menu-open .public-menu { transform: translateY(0); opacity: 1; visib
     color: #E2E8F0; min-height: calc(100vh - var(--header-h) - 68px);
     padding: 18px 14px !important;
 }
+
+/* Sidebar menempel di bawah header saat konten halaman di-scroll (desktop). */
+@media (min-width: 992px) {
+    .app-sidebar {
+        position: sticky;
+        top: var(--header-h);
+        align-self: flex-start;
+        height: calc(100vh - var(--header-h));
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+}
 .sidebar-label {
     font-size: 10.5px; letter-spacing: 1.3px; color: rgba(255,255,255,.5);
     font-weight: 800; margin: 4px 8px 8px;
@@ -624,6 +636,7 @@ body.public-menu-open .public-menu { transform: translateY(0); opacity: 1; visib
     .sidebar-close { display: inline-flex; align-items: center; color: #E2E8F0; border-color: rgba(255,255,255,.25); }
     .app-sidebar {
         position: fixed; top: 0; left: 0; bottom: 0; width: 282px; max-width: 86vw;
+        height: 100vh;
         z-index: 1060; transform: translateX(-102%); transition: transform .25s ease;
         box-shadow: 12px 0 40px rgba(0,0,0,.25); overflow-y: auto; min-height: 100vh;
     }
