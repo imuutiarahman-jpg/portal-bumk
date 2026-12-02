@@ -159,7 +159,10 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="d-flex justify-content-between align-items-center mb-4">
     <div><h1 class="section-title mb-1"><i class="bi bi-receipt" style="color:var(--qmas)"></i> Transaksi & Distribusi</h1><div class="text-muted small">Input penjualan cepat & pencatatan pengiriman ke unit/fakultas</div></div>
-    <a href="<?= base_url('/modules/qmas/setor.php') ?>" class="btn btn-sm btn-outline-info"><i class="bi bi-bank"></i> Setor Semua Tunai</a>
+    <div class="d-flex gap-2">
+        <button type="button" class="btn btn-sm text-white" style="background:var(--qmas)" data-bs-toggle="modal" data-bs-target="#transaksiModal"><i class="bi bi-plus-lg"></i> Transaksi Baru</button>
+        <a href="<?= base_url('/modules/qmas/setor.php') ?>" class="btn btn-sm btn-outline-info"><i class="bi bi-bank"></i> Setor Semua Tunai</a>
+    </div>
 </div>
 
 <?php if ($errors): ?><div class="alert alert-danger"><ul class="mb-0"><?php foreach ($errors as $err): ?><li><?= e($err) ?></li><?php endforeach; ?></ul></div><?php endif; ?>
@@ -190,52 +193,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <?php endif; ?>
 
 <div class="row g-3">
-    <div class="col-lg-5">
-        <div class="card content-card">
-            <div class="card-header">Input Penjualan Cepat</div>
-            <div class="card-body">
-                <form method="post" id="formTransaksi">
-                    <?php csrf_field(); ?>
-                    <input type="hidden" name="action" value="simpan">
-                    <div class="mb-3">
-                        <label class="form-label small fw-semibold">Nama Pelanggan / Unit Tujuan</label>
-                        <input name="customer_name" class="form-control" placeholder="mis. Fakultas Agama Islam" required>
-                    </div>
-                    <div class="row mb-3">
-                        <div class="col-6"><label class="form-label small fw-semibold">Jenis Pelanggan</label>
-                            <select name="customer_type" class="form-select"><option value="umum">Umum</option><option value="mahasiswa">Mahasiswa</option><option value="fakultas">Fakultas/Unit</option></select>
-                        </div>
-                        <div class="col-6"><label class="form-label small fw-semibold">Status Bayar</label>
-                            <select name="payment_status" id="paymentStatus" class="form-select">
-                                <option value="tunai">Tunai</option>
-                                <option value="transfer">Transfer</option>
-                                <option value="piutang">Piutang</option>
-                                <option value="sumbangan">Sumbangan</option>
-                            </select>
-                        </div>
-                    </div>
-                    <div class="mb-3" id="bankGroup" style="display:none">
-                        <label class="form-label small fw-semibold">Bank Transfer</label>
-                        <select name="bank" id="bankSelect" class="form-select">
-                            <option value="">-- Pilih Bank --</option>
-                            <option value="BSI">BSI (Bank Syariah Indonesia)</option>
-                            <option value="MUAMALAT">Muamalat</option>
-                        </select>
-                    </div>
-                    <label class="form-label small fw-semibold">Item Penjualan</label>
-                    <div id="itemRows">
-                        <div class="row g-2 item-row mb-2">
-                            <div class="col-8"><select name="product_id[]" class="form-select form-select-sm" required><?php foreach ($products as $p): ?><option value="<?= $p['id'] ?>" data-kind="<?= e($p['kind']) ?>"><?= e($p['name']) ?> (<?= rupiah($p['price']) ?>)</option><?php endforeach; ?></select></div>
-                            <div class="col-4"><input type="number" name="quantity[]" class="form-control form-control-sm" min="1" value="1" required></div>
-                        </div>
-                    </div>
-                    <button type="button" class="btn btn-sm btn-outline-primary mb-3" id="addRow"><i class="bi bi-plus"></i> Tambah Item</button>
-                    <button type="submit" class="btn w-100 text-white fw-bold" style="background:var(--qmas)"><i class="bi bi-check2-circle"></i> Simpan Transaksi</button>
-                </form>
-            </div>
-        </div>
-    </div>
-    <div class="col-lg-7">
+    <div class="col-12">
         <div class="card content-card">
             <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
                 <span>Riwayat Transaksi <small class="text-muted fw-normal">(50 terbaru)</small> · <a href="<?= base_url('/modules/qmas/rekap.php') ?>" class="small">Lihat Rekap →</a></span>
@@ -288,6 +246,61 @@ require_once __DIR__ . '/../../includes/header.php';
                     </tbody>
                 </table>
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal input penjualan cepat -->
+<div class="modal fade" id="transaksiModal" tabindex="-1" aria-labelledby="transaksiModalLabel">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <form method="post" id="formTransaksi">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="action" value="simpan">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="transaksiModalLabel"><i class="bi bi-receipt" style="color:var(--qmas)"></i> Input Penjualan Cepat</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Nama Pelanggan / Unit Tujuan</label>
+                        <input name="customer_name" class="form-control" placeholder="mis. Fakultas Agama Islam" required>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-6"><label class="form-label small fw-semibold">Jenis Pelanggan</label>
+                            <select name="customer_type" class="form-select"><option value="umum">Umum</option><option value="mahasiswa">Mahasiswa</option><option value="fakultas">Fakultas/Unit</option></select>
+                        </div>
+                        <div class="col-6"><label class="form-label small fw-semibold">Status Bayar</label>
+                            <select name="payment_status" id="paymentStatus" class="form-select">
+                                <option value="tunai">Tunai</option>
+                                <option value="transfer">Transfer</option>
+                                <option value="piutang">Piutang</option>
+                                <option value="sumbangan">Sumbangan</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="mb-3" id="bankGroup" style="display:none">
+                        <label class="form-label small fw-semibold">Bank Transfer</label>
+                        <select name="bank" id="bankSelect" class="form-select">
+                            <option value="">-- Pilih Bank --</option>
+                            <option value="BSI">BSI (Bank Syariah Indonesia)</option>
+                            <option value="MUAMALAT">Muamalat</option>
+                        </select>
+                    </div>
+                    <label class="form-label small fw-semibold">Item Penjualan</label>
+                    <div id="itemRows">
+                        <div class="row g-2 item-row mb-2">
+                            <div class="col-8"><select name="product_id[]" class="form-select form-select-sm" required><?php foreach ($products as $p): ?><option value="<?= $p['id'] ?>" data-kind="<?= e($p['kind']) ?>"><?= e($p['name']) ?> (<?= rupiah($p['price']) ?>)</option><?php endforeach; ?></select></div>
+                            <div class="col-4"><input type="number" name="quantity[]" class="form-control form-control-sm" min="1" value="1" required></div>
+                        </div>
+                    </div>
+                    <button type="button" class="btn btn-sm btn-outline-primary" id="addRow"><i class="bi bi-plus"></i> Tambah Item</button>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-sm text-white fw-bold" style="background:var(--qmas)"><i class="bi bi-check2-circle"></i> Simpan Transaksi</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>
@@ -378,6 +391,12 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+<?php if ($errors && ($_POST['action'] ?? '') === 'simpan'): ?>
+// Kalau validasi gagal, buka kembali modal supaya user langsung melihat form + error.
+if (typeof bootstrap !== 'undefined') {
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('transaksiModal')).show();
+}
+<?php endif; ?>
 document.getElementById('addRow').addEventListener('click', function () {
     var wrap = document.getElementById('itemRows');
     var row = wrap.querySelector('.item-row').cloneNode(true);
