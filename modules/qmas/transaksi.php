@@ -153,6 +153,14 @@ if ($q !== '')      { $conditions[] = 'customer_name LIKE ?'; $params[] = '%' . 
 $where = $conditions ? 'WHERE ' . implode(' AND ', $conditions) : '';
 $list = all('SELECT * FROM qmas_transactions ' . $where . ' ORDER BY transaction_date DESC LIMIT 50', $params);
 $products = all('SELECT * FROM qmas_products WHERE is_active=1 ORDER BY name');
+$invoicedIds = [];
+try {
+    foreach (all('SELECT transaction_id FROM qmas_invoice_transactions WHERE transaction_id IS NOT NULL') as $invRow) {
+        $invoicedIds[(int) $invRow['transaction_id']] = true;
+    }
+} catch (Throwable $e) {
+    // Tabel invoice belum tersedia (migrasi belum dijalankan).
+}
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
@@ -161,6 +169,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <div><h1 class="section-title mb-1"><i class="bi bi-receipt" style="color:var(--qmas)"></i> Transaksi & Distribusi</h1><div class="text-muted small">Input penjualan cepat & pencatatan pengiriman ke unit/fakultas</div></div>
     <div class="d-flex gap-2">
         <button type="button" class="btn btn-sm text-white" style="background:var(--qmas)" data-bs-toggle="modal" data-bs-target="#transaksiModal"><i class="bi bi-plus-lg"></i> Transaksi Baru</button>
+        <a href="<?= base_url('/modules/qmas/invoice.php') ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-text"></i> Invoice</a>
         <a href="<?= base_url('/modules/qmas/setor.php') ?>" class="btn btn-sm btn-outline-info"><i class="bi bi-bank"></i> Setor Semua Tunai</a>
     </div>
 </div>
@@ -225,7 +234,10 @@ require_once __DIR__ . '/../../includes/header.php';
                             <td class="small"><?= tgl($t['transaction_date'], true) ?></td>
                             <td class="small"><?= e($t['customer_name']) ?></td>
                             <td class="text-end fw-semibold"><?= rupiah($t['total_amount']) ?></td>
-                            <td><span class="badge bg-<?= payment_badge($t['payment_status']) ?>"><?= e(payment_label($t['payment_status'], $t['bank'])) ?></span></td>
+                            <td>
+                                <span class="badge bg-<?= payment_badge($t['payment_status']) ?>"><?= e(payment_label($t['payment_status'], $t['bank'])) ?></span>
+                                <?php if (isset($invoicedIds[(int) $t['id']])): ?><div class="small text-muted mt-1">Sudah diinvoice</div><?php endif; ?>
+                            </td>
                             <td class="text-nowrap">
                                 <a href="<?= base_url('/modules/qmas/transaksi.php?detail='.$t['id']) ?>" class="btn btn-sm btn-outline-primary py-0">Detail</a>
                                 <?php if ($t['payment_status'] === 'piutang'): ?>

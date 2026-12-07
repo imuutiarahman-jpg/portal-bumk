@@ -47,6 +47,7 @@ Buka phpMyAdmin hosting → pilih database → tab **Import**.
 12. Opsional: `sql/update_qmas_setor_tunai_lama.sql` (ubah transaksi tunai sebelum 24 Nov 2026 jadi transfer di database)
 13. `sql/update_qmas_sumbangan.sql` (status `sumbangan` pada `qmas_transactions`)
 14. `sql/update_qmas_stock_exchanges.sql` (tabel tukar barang non-galon — wajib agar tombol Hitung Ulang Stok tidak mengabaikan tukar barang)
+15. `sql/update_qmas_invoices.sql` (tabel invoice/tagihan penjualan — wajib agar menu Invoice Qmas berfungsi)
 
 > Catatan: nomor 4 dan 6 memakai `CREATE PROCEDURE`. Jika user hosting tidak boleh membuat routine, gunakan `sql/migrasi_tanpa_prosedur.sql` (jalankan hanya baris untuk kolom yang belum ada).
 

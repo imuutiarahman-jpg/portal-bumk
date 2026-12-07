@@ -12,6 +12,7 @@ $unitMenus = [
     'qmas' => [
         'dashboard.php'  => 'Dashboard',
         'transaksi.php'  => 'Transaksi & Distribusi',
+        'invoice.php'    => 'Invoice',
         'stok.php'       => 'Stok & Galon',
         'pembelian.php'  => 'Pembelian / Stok Masuk',
         'laporan.php'       => 'Laporan Keuangan',

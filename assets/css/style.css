@@ -607,10 +607,47 @@ body.public-menu-open .public-menu { transform: translateY(0); opacity: 1; visib
 
 /* Cetak struk */
 #struk { background: #fff; padding: 20px; max-width: 380px; margin: 0 auto; border: 1px dashed #9CA3AF; }
+
+/* Cetak invoice Qmas */
+#invoice.invoice-paper {
+    background: #fff; color: #0F172A; padding: 32px 36px; max-width: 820px;
+    margin: 0 auto; border: 1px solid #E2E8F0; box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+    font-size: 13px; line-height: 1.5;
+}
+.invoice-kop { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 3px solid #0284C7; }
+.invoice-logo { width: 56px; height: 56px; object-fit: contain; }
+.invoice-unit { font-size: 19px; font-weight: 800; letter-spacing: .04em; color: #0369A1; }
+.invoice-alamat { font-size: 11.5px; color: #475569; }
+.invoice-judul { text-align: center; font-size: 20px; font-weight: 800; letter-spacing: .12em; margin: 22px 0 18px; }
+.invoice-info { margin-bottom: 18px; }
+.invoice-info-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 8px 0; border-top: 1px solid #E2E8F0; }
+.invoice-info-row > div { flex: 1 1 200px; }
+.invoice-label { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B; }
+.invoice-table { width: 100%; border-collapse: collapse; }
+.invoice-table th, .invoice-table td { padding: 7px 8px; border: 1px solid #CBD5E1; vertical-align: top; }
+.invoice-table thead th { background: #F1F5F9; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+.invoice-table tfoot td { background: #F8FAFC; font-size: 14px; }
+.invoice-table .invoice-group td { background: #EFF6FF; font-size: 11px; font-weight: 700; color: #0369A1; }
+.invoice-terbilang { margin-top: 12px; padding: 9px 12px; background: #F8FAFC; border-left: 3px solid #0284C7; font-style: italic; }
+.invoice-catatan { margin-top: 10px; font-size: 12px; color: #475569; }
+.invoice-ttd { display: flex; justify-content: space-between; gap: 40px; margin-top: 42px; }
+.invoice-ttd > div { flex: 1; text-align: center; }
+.invoice-ttd-judul { font-weight: 700; }
+.invoice-ttd-nama { margin-top: 4px; }
+.invoice-ttd-garis { margin-top: 52px; border-top: 1px solid #0F172A; padding-top: 4px; font-size: 11px; color: #64748B; }
+.invoice-footer-note { margin-top: 26px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 10.5px; color: #94A3B8; text-align: center; }
+
 @media print {
+    @page { size: A4; margin: 12mm; }
     body * { visibility: hidden !important; }
-    #struk, #struk * { visibility: visible !important; }
-    #struk { position: absolute; left: 0; top: 0; border: 0; box-shadow: none; }
+    #struk, #struk *, #invoice, #invoice * { visibility: visible !important; }
+    #struk, #invoice {
+        position: absolute; left: 0; top: 0; border: 0; box-shadow: none;
+        margin: 0; padding: 0; max-width: none; width: 100%;
+    }
+    .invoice-table th, .invoice-table td { padding: 5px 6px; }
+    .invoice-ttd { margin-top: 28px; }
+    .invoice-ttd-garis { margin-top: 38px; }
     .portal-header, .app-sidebar, .portal-footer, .no-print, .skip-link { display: none !important; }
 }
 
