@@ -106,12 +106,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $bank = payment_bank('transfer', $_POST['bank'] ?? null);
         $tanggalSetor = trim((string) ($_POST['tanggal_setor'] ?? ''));
         $nominalRaw = trim((string) ($_POST['nominal'] ?? ''));
+        $nominal = parse_nominal($nominalRaw);
         if (!$setorTableOk) $errors[] = 'Tabel setoran belum tersedia; jalankan migrasi terlebih dahulu.';
         if ($bank === null) $errors[] = 'Bank tujuan wajib dipilih (BSI / Muamalat).';
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalSetor)) $errors[] = 'Tanggal setor tidak valid.';
-        if (!is_numeric($nominalRaw) || (float) $nominalRaw <= 0) $errors[] = 'Nominal setor harus lebih dari 0.';
-        $nominal = is_numeric($nominalRaw) ? (float) $nominalRaw : 0;
-        if ($nominal > $totalSisa + 0.009) $errors[] = 'Nominal setor melebihi sisa tunai (' . rupiah($totalSisa) . ').';
+        if ($nominal === null) $errors[] = 'Nominal setor tidak valid. Contoh penulisan: 1000000, 1.000.000, atau 1jt.';
+        if ($nominal !== null && $nominal > $totalSisa + 0.009) $errors[] = 'Nominal setor melebihi sisa tunai (' . rupiah($totalSisa) . ').';
+        if ($nominal !== null && $nominal < 1000 && $totalSisa >= 1000 && empty($_POST['nominal_kecil_ok'])) {
+            $errors[] = 'Nominal ' . rupiah($nominal) . ' terbilang kecil dibanding sisa tunai ' . rupiah($totalSisa)
+                . '. Jika maksud Anda jutaan rupiah, tulis misalnya 1.000.000 atau 1jt. '
+                . 'Centang konfirmasi bila nominal ' . rupiah($nominal) . ' memang benar.';
+        }
         if ($jumlah < 1) $errors[] = 'Tidak ada sisa transaksi tunai pada jangkauan ini.';
 
         if (!$errors) {
@@ -222,10 +227,17 @@ require_once __DIR__ . '/../../includes/header.php';
                     <div class="row g-3">
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold" for="nominal">Nominal yang Disetor</label>
-                            <input type="number" name="nominal" id="nominal" class="form-control" min="1" step="1000"
-                                   max="<?= e(number_format($totalSisa, 0, '.', '')) ?>"
-                                   value="<?= e(number_format($totalSisa, 0, '.', '')) ?>" required>
-                            <div class="form-text small">Maksimal <?= rupiah($totalSisa) ?>. Transaksi terlama dipotong lebih dulu.</div>
+                            <input type="text" name="nominal" id="nominal" class="form-control" inputmode="numeric"
+                                   data-maks="<?= e(number_format($totalSisa, 0, '.', '')) ?>"
+                                   value="<?= e(angka($totalSisa)) ?>" required
+                                   placeholder="mis. 1000000, 1.000.000, atau 1jt">
+                            <div class="form-text small">Nominal terbaca: <b id="nominalPreview" class="text-success"><?= rupiah($totalSisa) ?></b>. Maksimal <?= rupiah($totalSisa) ?>. Boleh ditulis <code>1000000</code>, <code>1.000.000</code>, atau <code>1jt</code>. Transaksi terlama dipotong lebih dulu.</div>
+                            <div class="form-check mt-2" id="nominalKecilWrap" style="display:none">
+                                <input class="form-check-input" type="checkbox" name="nominal_kecil_ok" id="nominalKecilOk" value="1">
+                                <label class="form-check-label small text-danger" for="nominalKecilOk">
+                                    Nominal kurang dari Rp 1.000. Centang jika angka ini memang benar.
+                                </label>
+                            </div>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold" for="bank">Bank Tujuan</label>
@@ -320,10 +332,41 @@ require_once __DIR__ . '/../../includes/header.php';
 document.addEventListener('DOMContentLoaded', function () {
     var inputNominal = document.getElementById('nominal');
     if (inputNominal) {
+        var nominalPreview = document.getElementById('nominalPreview');
+        var nominalKecilWrap = document.getElementById('nominalKecilWrap');
+        var nominalKecilOk = document.getElementById('nominalKecilOk');
+        var maksNominal = parseFloat(inputNominal.dataset.maks || '0');
+
+        function parseNominal(raw) {
+            var s = String(raw).toLowerCase().trim().replace(/rp\.?/g, '').replace(/[\s\u00A0]/g, '');
+            if (!s) return NaN;
+            var mult = 1;
+            var m = s.match(/^(.+?)(jt|juta)$/);
+            if (m) {
+                s = m[1].replace(',', '.');
+                mult = 1000000;
+            } else {
+                s = s.replace(/\./g, '');
+                s = /^\d+,\d{1,2}$/.test(s) ? s.replace(',', '.') : s.replace(/,/g, '');
+            }
+            if (!/^\d+(\.\d+)?$/.test(s)) return NaN;
+            return parseFloat(s) * mult;
+        }
+        function formatRupiah(n) {
+            return 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+        }
+
         inputNominal.addEventListener('input', function () {
-            var maks = parseFloat(this.max || '0');
-            if (!isNaN(maks) && parseFloat(this.value) > maks) this.setCustomValidity('Nominal melebihi sisa tunai.');
+            var nom = parseNominal(this.value);
+            var valid = isFinite(nom) && nom > 0;
+            if (!valid) this.setCustomValidity('Nominal tidak valid. Contoh: 1000000, 1.000.000, atau 1jt.');
+            else if (maksNominal > 0 && nom > maksNominal + 0.009) this.setCustomValidity('Nominal melebihi sisa tunai.');
             else this.setCustomValidity('');
+
+            if (nominalPreview) nominalPreview.textContent = valid ? formatRupiah(nom) : 'Rp 0';
+            var perluKonfirmasi = valid && nom < 1000 && maksNominal >= 1000;
+            if (nominalKecilWrap) nominalKecilWrap.style.display = perluKonfirmasi ? '' : 'none';
+            if (!perluKonfirmasi && nominalKecilOk) nominalKecilOk.checked = false;
         });
     }
 

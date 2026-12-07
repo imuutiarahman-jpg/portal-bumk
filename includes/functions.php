@@ -16,6 +16,37 @@ function angka($value): string
     return number_format((float) $value, 0, ',', '.');
 }
 
+/**
+ * Parse nominal rupiah dari berbagai format yang wajar diketik user:
+ *   1000000, 1.000.000, 1,000,000, "Rp 1.000.000", 1jt, 1 juta, 1,5jt
+ * Titik/koma diperlakukan sebagai pemisah ribuan, koma tunggal 1-2 digit
+ * sebagai desimal. Mengembalikan null bila tidak valid atau <= 0.
+ */
+function parse_nominal($raw): ?float
+{
+    $s = strtolower(trim((string) $raw));
+    $s = str_replace(['rp.', 'rp', ' ', "\u{00A0}", "\t"], '', $s);
+    if ($s === '') return null;
+
+    $multiplier = 1;
+    if (preg_match('/^(.+?)(jt|juta)$/u', $s, $m)) {
+        // 1,5jt / 1.5jt / 1 juta
+        $s = str_replace(',', '.', trim($m[1]));
+        $multiplier = 1000000;
+    } else {
+        // Titik = pemisah ribuan (1.000.000). Koma = desimal bila 1-2 digit,
+        // jika tidak, koma juga dibuang sebagai pemisah ribuan (1,000,000).
+        $s = str_replace('.', '', $s);
+        $s = preg_match('/^\d+,\d{1,2}$/', $s)
+            ? str_replace(',', '.', $s)
+            : str_replace(',', '', $s);
+    }
+
+    if (!preg_match('/^\d+(\.\d+)?$/', $s)) return null;
+    $value = (float) $s * $multiplier;
+    return $value > 0 ? $value : null;
+}
+
 function tgl($value, bool $withTime = false): string
 {
     if (!$value) {
