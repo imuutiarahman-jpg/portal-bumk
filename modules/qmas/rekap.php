@@ -123,7 +123,10 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="card content-card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Rekap per Bulan</span>
-        <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/rekap.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Rekap CSV</a>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-info" href="<?= base_url('/modules/qmas/rekap_cetak.php?from='.$from.'&to='.$to) ?>"><i class="bi bi-printer"></i> Cetak / PDF</a>
+            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/rekap.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Rekap CSV</a>
+        </div>
     </div>
     <div class="table-responsive">
         <table class="table table-sm table-hover mb-0 align-middle">

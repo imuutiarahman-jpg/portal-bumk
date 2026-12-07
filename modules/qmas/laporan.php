@@ -168,7 +168,10 @@ document.getElementById('btnFilter').addEventListener('click', function () {
 <div class="card content-card">
     <div class="card-header d-flex justify-content-between align-items-center">
         <span>Detail Transaksi (<?= e($from) ?> s/d <?= e($to) ?>)</span>
-        <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a>
+        <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-info" href="<?= base_url('/modules/qmas/laporan_cetak.php?from='.$from.'&to='.$to) ?>"><i class="bi bi-printer"></i> Cetak / PDF</a>
+            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a>
+        </div>
     </div>
     <div class="table-responsive"><table class="table table-sm table-hover mb-0">
         <thead class="table-light"><tr><th>No. Transaksi</th><th>Tanggal</th><th>Pelanggan</th><th>Jenis</th><th>Status</th><th>Tgl Lunas</th><th>Tgl Setor</th><th class="text-end">Setor</th><th class="text-end">Sisa Tunai</th><th class="text-end">Total</th><th class="text-end">HPP</th><th class="text-end">Laba</th></tr></thead>
