@@ -1,8 +1,8 @@
 -- =========================================================
 -- QMAS: invoice / tagihan penjualan dari transaksi existing
 -- Jalankan sekali pada database yang sudah ada.
+-- Pastikan database tujuan sudah dipilih di phpMyAdmin sebelum import.
 -- =========================================================
-USE `bumk_umgo`;
 
 CREATE TABLE IF NOT EXISTS `qmas_invoices` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,

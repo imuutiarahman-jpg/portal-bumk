@@ -285,6 +285,8 @@ require_once __DIR__ . '/../../includes/header.php';
                 <form method="get" class="row g-2 align-items-end">
                     <div class="col-12">
                         <label class="form-label small fw-semibold" for="customer">Pelanggan / Unit Tujuan</label>
+                        <input type="text" id="customerSearch" class="form-control form-control-sm mb-2" placeholder="Ketik nama pelanggan..." autocomplete="off" aria-label="Cari pelanggan">
+                        <div id="customerHint" class="form-text small mb-1"></div>
                         <select name="customer" id="customer" class="form-select form-select-sm" required>
                             <option value="">-- Pilih Pelanggan --</option>
                             <?php foreach ($customers as $c): ?>
@@ -455,6 +457,44 @@ document.addEventListener('DOMContentLoaded', function () {
     }
     checks.forEach(function (c) { c.addEventListener('change', hitung); });
     hitung();
+
+    // Pencarian pelanggan: menyaring option dropdown tanpa mengubah alur form.
+    var cariPelanggan = document.getElementById('customerSearch');
+    var pilihPelanggan = document.getElementById('customer');
+    var petunjukPelanggan = document.getElementById('customerHint');
+    if (cariPelanggan && pilihPelanggan) {
+        var opsiPelanggan = Array.prototype.slice.call(pilihPelanggan.options).slice(1);
+
+        function saringPelanggan() {
+            var kata = cariPelanggan.value.trim().toLowerCase();
+            var cocok = [];
+            opsiPelanggan.forEach(function (opt) {
+                var sesuai = opt.textContent.toLowerCase().indexOf(kata) !== -1;
+                opt.hidden = !sesuai;
+                if (sesuai) cocok.push(opt);
+            });
+            if (petunjukPelanggan) {
+                petunjukPelanggan.textContent = kata === ''
+                    ? ''
+                    : cocok.length + ' pelanggan cocok';
+            }
+            var terpilih = pilihPelanggan.selectedOptions[0];
+            if (terpilih && terpilih.hidden) pilihPelanggan.value = '';
+            return cocok;
+        }
+
+        cariPelanggan.addEventListener('input', saringPelanggan);
+        cariPelanggan.addEventListener('keydown', function (e) {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            var cocok = saringPelanggan();
+            if (cocok.length === 1) {
+                pilihPelanggan.value = cocok[0].value;
+                if (pilihPelanggan.form.requestSubmit) pilihPelanggan.form.requestSubmit();
+                else pilihPelanggan.form.submit();
+            }
+        });
+    }
 
     if (typeof bootstrap !== 'undefined') {
         var hapusModal = new bootstrap.Modal(document.getElementById('hapusModal'));
