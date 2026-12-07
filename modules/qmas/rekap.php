@@ -11,18 +11,41 @@ $to   = $_GET['to'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = '2025-01-01';
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
 
-$rows = all("SELECT DATE_FORMAT(transaction_date,'%Y-%m') AS periode,
+$rekapSql = "SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') AS periode,
                     COUNT(*) AS trx,
-                    COALESCE(SUM(total_amount),0) AS omzet,
-                    COALESCE(SUM(CASE WHEN payment_status='tunai' AND DATE(transaction_date)>='".LAPORAN_TUNAI_SEJAK."' THEN total_amount ELSE 0 END),0) AS tunai,
-                    COALESCE(SUM(CASE WHEN payment_status='transfer' OR (payment_status='tunai' AND DATE(transaction_date)<'".LAPORAN_TUNAI_SEJAK."') THEN total_amount ELSE 0 END),0) AS transfer,
-                    COALESCE(SUM(CASE WHEN bank='BSI' THEN total_amount ELSE 0 END),0) AS bsi,
-                    COALESCE(SUM(CASE WHEN bank='MUAMALAT' THEN total_amount ELSE 0 END),0) AS muamalat,
-                    COALESCE(SUM(CASE WHEN payment_status='piutang' THEN total_amount ELSE 0 END),0) AS piutang
-             FROM qmas_transactions
-             WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
-             GROUP BY DATE_FORMAT(transaction_date,'%Y-%m')
-             ORDER BY periode", [$from, $to]);
+                    COALESCE(SUM(t.total_amount),0) AS omzet,
+                    COALESCE(SUM(CASE WHEN t.payment_status='tunai' AND DATE(t.transaction_date)>='".LAPORAN_TUNAI_SEJAK."' THEN t.total_amount - COALESCE(s.setor,0) ELSE 0 END),0) AS tunai,
+                    COALESCE(SUM(CASE WHEN t.payment_status='transfer' OR (t.payment_status='tunai' AND DATE(t.transaction_date)<'".LAPORAN_TUNAI_SEJAK."') THEN t.total_amount ELSE 0 END),0) AS transfer,
+                    COALESCE(SUM(CASE WHEN s.setor > 0 THEN s.bsi WHEN t.bank='BSI' AND t.payment_status='transfer' THEN t.total_amount ELSE 0 END),0) AS bsi,
+                    COALESCE(SUM(CASE WHEN s.setor > 0 THEN s.muamalat WHEN t.bank='MUAMALAT' AND t.payment_status='transfer' THEN t.total_amount ELSE 0 END),0) AS muamalat,
+                    COALESCE(SUM(CASE WHEN t.payment_status='piutang' THEN t.total_amount ELSE 0 END),0) AS piutang
+             FROM qmas_transactions t
+             LEFT JOIN (
+                 SELECT transaction_id, SUM(amount) setor,
+                        SUM(CASE WHEN bank='BSI' THEN amount ELSE 0 END) bsi,
+                        SUM(CASE WHEN bank='MUAMALAT' THEN amount ELSE 0 END) muamalat
+                 FROM qmas_setor_items GROUP BY transaction_id
+             ) s ON s.transaction_id = t.id
+             WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan'
+             GROUP BY DATE_FORMAT(t.transaction_date,'%Y-%m')
+             ORDER BY periode";
+try {
+    $rows = all($rekapSql, [$from, $to]);
+} catch (Throwable $e) {
+    // Fallback untuk database yang belum menjalankan migrasi setor sebagian.
+    $rows = all("SELECT DATE_FORMAT(transaction_date,'%Y-%m') AS periode,
+                        COUNT(*) AS trx,
+                        COALESCE(SUM(total_amount),0) AS omzet,
+                        COALESCE(SUM(CASE WHEN payment_status='tunai' AND DATE(transaction_date)>='".LAPORAN_TUNAI_SEJAK."' THEN total_amount ELSE 0 END),0) AS tunai,
+                        COALESCE(SUM(CASE WHEN payment_status='transfer' OR (payment_status='tunai' AND DATE(transaction_date)<'".LAPORAN_TUNAI_SEJAK."') THEN total_amount ELSE 0 END),0) AS transfer,
+                        COALESCE(SUM(CASE WHEN bank='BSI' THEN total_amount ELSE 0 END),0) AS bsi,
+                        COALESCE(SUM(CASE WHEN bank='MUAMALAT' THEN total_amount ELSE 0 END),0) AS muamalat,
+                        COALESCE(SUM(CASE WHEN payment_status='piutang' THEN total_amount ELSE 0 END),0) AS piutang
+                 FROM qmas_transactions
+                 WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
+                 GROUP BY DATE_FORMAT(transaction_date,'%Y-%m')
+                 ORDER BY periode", [$from, $to]);
+}
 
 $labaRows = all("SELECT DATE_FORMAT(t.transaction_date,'%Y-%m') AS periode,
                         COALESCE(SUM(i.subtotal - i.quantity * i.unit_cost),0) AS laba

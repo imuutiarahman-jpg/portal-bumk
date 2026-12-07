@@ -12,25 +12,59 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
 
 $rows = all('SELECT * FROM qmas_transactions WHERE DATE(transaction_date) BETWEEN ? AND ? ORDER BY transaction_date DESC', [$from, $to]);
+
+// Setoran bisa sebagian: transaksi Tunai dipecah jadi bagian Transfer + sisa Tunai.
+$setorByTrx = []; $setorBankByTrx = []; $setorDateByTrx = [];
+try {
+    foreach (all('SELECT transaction_id, SUM(amount) total, MAX(setor_date) terakhir FROM qmas_setor_items GROUP BY transaction_id') as $s) {
+        $setorByTrx[(int) $s['transaction_id']] = (float) $s['total'];
+        $setorDateByTrx[(int) $s['transaction_id']] = $s['terakhir'];
+    }
+    foreach (all('SELECT transaction_id, bank, SUM(amount) total FROM qmas_setor_items GROUP BY transaction_id, bank') as $s) {
+        $setorBankByTrx[(int) $s['transaction_id']][$s['bank']] = (float) $s['total'];
+    }
+} catch (Throwable $e) {
+    // Tabel setoran belum tersedia (migrasi belum dijalankan).
+}
+
 $sumTotal = 0; $sumLunas = 0; $sumPiutang = 0; $sumTunai = 0; $sumTransfer = 0;
 $trxCount = 0;
 $perBank = ['BSI' => 0, 'MUAMALAT' => 0];
+$setorInfo = [];
 foreach ($rows as $r) {
     // Sumbangan tampil di tabel, tetapi bukan penjualan: tidak masuk omzet/laba.
     if ($r['payment_status'] === 'sumbangan') continue;
     $trxCount++;
     $amount = (float) $r['total_amount'];
     $status = qmas_laporan_status($r['payment_status'], $r['transaction_date']);
+    $setor = min((float) ($setorByTrx[$r['id']] ?? 0), $amount);
+    $sisa = $amount - $setor;
+    $setorInfo[$r['id']] = ['setor' => $setor, 'sisa' => $sisa, 'tanggal' => $setorDateByTrx[$r['id']] ?? null];
+
     $sumTotal += $amount;
     if ($status === 'piutang') {
         $sumPiutang += $amount;
+    } elseif ($status === 'transfer') {
+        // Transfer (termasuk tunai lama sebelum LAPORAN_TUNAI_SEJAK) dihitung penuh.
+        $sumLunas += $amount;
+        $sumTransfer += $amount;
+        $dariSetoran = 0;
+        foreach ($perBank as $bank => $unused) {
+            $dariSetoran += (float) ($setorBankByTrx[$r['id']][$bank] ?? 0);
+        }
+        if ($dariSetoran >= $amount - 0.009) {
+            foreach ($perBank as $bank => $unused) {
+                $perBank[$bank] += (float) ($setorBankByTrx[$r['id']][$bank] ?? 0);
+            }
+        } elseif (isset($perBank[$r['bank']])) {
+            $perBank[$r['bank']] += $amount; // data lama tanpa rincian setoran
+        }
     } else {
         $sumLunas += $amount;
-        if ($status === 'transfer') {
-            $sumTransfer += $amount;
-            if (isset($perBank[$r['bank']])) $perBank[$r['bank']] += $amount;
-        } else {
-            $sumTunai += $amount;
+        $sumTunai += $sisa;
+        $sumTransfer += $setor;
+        foreach ($perBank as $bank => $unused) {
+            $perBank[$bank] += (float) ($setorBankByTrx[$r['id']][$bank] ?? 0);
         }
     }
 }
@@ -56,17 +90,22 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="laporan-qmas-'.$from.'-sd-'.$to.'.csv"');
     $out = fopen('php://output', 'w');
     fwrite($out, "\xEF\xBB\xBF"); // BOM untuk Excel
-    fputcsv($out, ['No Transaksi','Tanggal','Pelanggan','Jenis','Status','Tgl Lunas','Tgl Setor','Total','HPP','Laba']);
+    fputcsv($out, ['No Transaksi','Tanggal','Pelanggan','Jenis','Status','Tgl Lunas','Tgl Setor','Nominal Setor','Sisa Tunai','Total','HPP','Laba']);
     foreach ($rows as $r) {
         $hpp = $costMap[$r['id']] ?? 0;
+        $st = qmas_laporan_status($r['payment_status'], $r['transaction_date']);
+        $info = $setorInfo[$r['id']] ?? ['setor' => 0, 'sisa' => 0, 'tanggal' => null];
+        $label = ($st === 'tunai' && $info['setor'] > 0) ? 'Tunai (Sebagian)' : payment_label($st, $r['bank']);
+        $tglSetor = $info['tanggal'] ?: $r['setor_date'];
         fputcsv($out, [
             $r['transaction_no'], tgl($r['transaction_date'], true), $r['customer_name'], $r['customer_type'],
-            payment_label(qmas_laporan_status($r['payment_status'], $r['transaction_date']), $r['bank']),
-            $r['lunas_date'] ? tgl($r['lunas_date']) : '', $r['setor_date'] ? tgl($r['setor_date']) : '',
+            $label,
+            $r['lunas_date'] ? tgl($r['lunas_date']) : '', $tglSetor ? tgl($tglSetor) : '',
+            $info['setor'], $info['sisa'],
             $r['total_amount'], $hpp, (float)$r['total_amount'] - $hpp,
         ]);
     }
-    fputcsv($out, ['','','','','','','TOTAL', $sumTotal, $costs['hpp'], $costs['laba']]);
+    fputcsv($out, ['','','','','','','','','','TOTAL', $sumTotal, $costs['hpp'], $costs['laba']]);
     fclose($out);
     exit;
 }
@@ -132,19 +171,21 @@ document.getElementById('btnFilter').addEventListener('click', function () {
         <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a>
     </div>
     <div class="table-responsive"><table class="table table-sm table-hover mb-0">
-        <thead class="table-light"><tr><th>No. Transaksi</th><th>Tanggal</th><th>Pelanggan</th><th>Jenis</th><th>Status</th><th>Tgl Lunas</th><th>Tgl Setor</th><th class="text-end">Total</th><th class="text-end">HPP</th><th class="text-end">Laba</th></tr></thead>
-        <tbody><?php if (!$rows): ?><tr><td colspan="10" class="empty-state">Tidak ada transaksi.</td></tr><?php endif; ?>
-        <?php foreach ($rows as $r): $hpp = $costMap[$r['id']] ?? 0; $st = qmas_laporan_status($r['payment_status'], $r['transaction_date']); ?><tr>
+        <thead class="table-light"><tr><th>No. Transaksi</th><th>Tanggal</th><th>Pelanggan</th><th>Jenis</th><th>Status</th><th>Tgl Lunas</th><th>Tgl Setor</th><th class="text-end">Setor</th><th class="text-end">Sisa Tunai</th><th class="text-end">Total</th><th class="text-end">HPP</th><th class="text-end">Laba</th></tr></thead>
+        <tbody><?php if (!$rows): ?><tr><td colspan="12" class="empty-state">Tidak ada transaksi.</td></tr><?php endif; ?>
+        <?php foreach ($rows as $r): $hpp = $costMap[$r['id']] ?? 0; $st = qmas_laporan_status($r['payment_status'], $r['transaction_date']); $info = $setorInfo[$r['id']] ?? ['setor' => 0, 'sisa' => 0, 'tanggal' => null]; ?><tr>
             <td class="small"><?= e($r['transaction_no']) ?></td><td class="small"><?= tgl($r['transaction_date'], true) ?></td>
             <td class="small"><?= e($r['customer_name']) ?></td><td class="small"><?= e(ucfirst($r['customer_type'])) ?></td>
-            <td><span class="badge bg-<?= payment_badge($st) ?>"><?= e(payment_label($st, $r['bank'])) ?></span></td>
+            <td><span class="badge bg-<?= payment_badge($st) ?>"><?= e($st === 'tunai' && $info['setor'] > 0 ? 'Tunai (Sebagian)' : payment_label($st, $r['bank'])) ?></span></td>
             <td class="small"><?= $r['lunas_date'] ? tgl($r['lunas_date']) : '-' ?></td>
-            <td class="small"><?= $r['setor_date'] ? tgl($r['setor_date']) : '-' ?></td>
+            <td class="small"><?= ($info['tanggal'] ?: $r['setor_date']) ? tgl($info['tanggal'] ?: $r['setor_date']) : '-' ?></td>
+            <td class="text-end small"><?= $info['setor'] > 0 ? rupiah($info['setor']) : '-' ?></td>
+            <td class="text-end small"><?= $st === 'tunai' && $info['sisa'] > 0 ? rupiah($info['sisa']) : '-' ?></td>
             <td class="text-end fw-semibold"><?= rupiah($r['total_amount']) ?></td>
             <td class="text-end small text-muted"><?= rupiah($hpp) ?></td>
             <td class="text-end small text-success"><?= rupiah((float)$r['total_amount'] - $hpp) ?></td>
         </tr><?php endforeach; ?></tbody>
-        <tfoot><tr class="fw-bold"><td colspan="7" class="text-end">TOTAL</td><td class="text-end text-primary"><?= rupiah($sumTotal) ?></td><td class="text-end"><?= rupiah($costs['hpp']) ?></td><td class="text-end text-success"><?= rupiah($costs['laba']) ?></td></tr></tfoot>
+        <tfoot><tr class="fw-bold"><td colspan="9" class="text-end">TOTAL</td><td class="text-end text-primary"><?= rupiah($sumTotal) ?></td><td class="text-end"><?= rupiah($costs['hpp']) ?></td><td class="text-end text-success"><?= rupiah($costs['laba']) ?></td></tr></tfoot>
     </table></div>
 </div>
 

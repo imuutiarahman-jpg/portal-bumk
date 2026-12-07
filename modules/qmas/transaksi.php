@@ -161,6 +161,14 @@ try {
 } catch (Throwable $e) {
     // Tabel invoice belum tersedia (migrasi belum dijalankan).
 }
+$setorByTrx = [];
+try {
+    foreach (all('SELECT transaction_id, SUM(amount) total FROM qmas_setor_items GROUP BY transaction_id') as $s) {
+        $setorByTrx[(int) $s['transaction_id']] = (float) $s['total'];
+    }
+} catch (Throwable $e) {
+    // Tabel setoran belum tersedia (migrasi belum dijalankan).
+}
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
@@ -236,6 +244,7 @@ require_once __DIR__ . '/../../includes/header.php';
                             <td class="text-end fw-semibold"><?= rupiah($t['total_amount']) ?></td>
                             <td>
                                 <span class="badge bg-<?= payment_badge($t['payment_status']) ?>"><?= e(payment_label($t['payment_status'], $t['bank'])) ?></span>
+                                <?php if (($setorByTrx[(int) $t['id']] ?? 0) > 0 && $t['payment_status'] === 'tunai'): ?><div class="small text-info mt-1">Setor <?= rupiah($setorByTrx[(int) $t['id']]) ?></div><?php endif; ?>
                                 <?php if (isset($invoicedIds[(int) $t['id']])): ?><div class="small text-muted mt-1">Sudah diinvoice</div><?php endif; ?>
                             </td>
                             <td class="text-nowrap">

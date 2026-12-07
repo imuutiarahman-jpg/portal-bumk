@@ -28,9 +28,52 @@ $trend = all("SELECT DATE_FORMAT(transaction_date,'%Y-%m') periode, SUM(total_am
 $trendLabels = []; $trendData = [];
 foreach ($trend as $t) { $trendLabels[] = date('M Y', strtotime($t['periode'].'-01')); $trendData[] = (float) $t['omzet']; }
 
-$comp = all("SELECT ".qmas_laporan_status_sql()." AS status, bank, SUM(total_amount) total FROM qmas_transactions GROUP BY status, bank ORDER BY total DESC");
+$comp = [];
+try {
+    $setorAgg = 'LEFT JOIN (
+            SELECT transaction_id, SUM(amount) setor,
+                   SUM(CASE WHEN bank="BSI" THEN amount ELSE 0 END) bsi,
+                   SUM(CASE WHEN bank="MUAMALAT" THEN amount ELSE 0 END) muamalat
+            FROM qmas_setor_items GROUP BY transaction_id
+        ) s ON s.transaction_id = t.id';
+    foreach (all('SELECT t.payment_status, t.transaction_date, t.bank, t.total_amount,
+                         COALESCE(s.setor,0) setor, COALESCE(s.bsi,0) bsi, COALESCE(s.muamalat,0) muamalat
+                  FROM qmas_transactions t ' . $setorAgg) as $c) {
+        $status = qmas_laporan_status($c['payment_status'], $c['transaction_date']);
+        $amount = (float) $c['total_amount'];
+        $setor = min((float) $c['setor'], $amount);
+        if ($status === 'tunai') {
+            $sisa = $amount - $setor;
+            if ($sisa > 0.009) {
+                $comp[] = ['status' => 'tunai', 'bank' => null, 'total' => $sisa];
+            }
+            if ($setor > 0.009) {
+                if ((float) $c['bsi'] > 0)     $comp[] = ['status' => 'transfer', 'bank' => 'BSI', 'total' => (float) $c['bsi']];
+                if ((float) $c['muamalat'] > 0) $comp[] = ['status' => 'transfer', 'bank' => 'MUAMALAT', 'total' => (float) $c['muamalat']];
+            }
+        } else {
+            $bank = $c['bank'];
+            if ($setor > 0.009) {
+                if ((float) $c['bsi'] > 0) $bank = 'BSI';
+                elseif ((float) $c['muamalat'] > 0) $bank = 'MUAMALAT';
+            }
+            $comp[] = ['status' => $status, 'bank' => $bank, 'total' => $amount];
+        }
+    }
+    $gabung = [];
+    foreach ($comp as $c) {
+        $k = $c['status'] . '|' . (string) $c['bank'];
+        $gabung[$k]['status'] = $c['status'];
+        $gabung[$k]['bank'] = $c['bank'];
+        $gabung[$k]['total'] = ($gabung[$k]['total'] ?? 0) + $c['total'];
+    }
+    $comp = array_values($gabung);
+    usort($comp, static fn($a, $b) => $b['total'] <=> $a['total']);
+} catch (Throwable $e) {
+    $comp = all("SELECT ".qmas_laporan_status_sql()." AS status, bank, SUM(total_amount) total FROM qmas_transactions GROUP BY status, bank ORDER BY total DESC");
+}
 $compLabels = []; $compData = [];
-foreach ($comp as $c) { $compLabels[] = payment_label($c['status'], $c['bank']); $compData[] = (float) $c['total']; }
+foreach ($comp as $c) { $compLabels[] = payment_label($c['status'], $c['bank'] ?? null); $compData[] = (float) $c['total']; }
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
