@@ -55,6 +55,54 @@ if (!function_exists('invoice_terbilang')) {
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
+<style>
+/* Gaya invoice dibawa langsung di halaman ini agar tetap rapi walau style.css belum ter-update. */
+#invoice.invoice-paper {
+    background: #fff; color: #0F172A; padding: 30px 34px; max-width: 820px;
+    margin: 0 auto; border: 1px solid #E2E8F0; box-shadow: 0 8px 24px rgba(15, 23, 42, .06);
+    font-size: 13px; line-height: 1.5;
+}
+#invoice .invoice-kop { display: flex; align-items: center; gap: 14px; padding-bottom: 14px; border-bottom: 3px solid #0284C7; }
+#invoice .invoice-logo { width: 64px; height: 64px; object-fit: contain; flex: 0 0 64px; }
+#invoice .invoice-unit { font-size: 18px; font-weight: 800; letter-spacing: .04em; color: #0369A1; }
+#invoice .invoice-alamat { font-size: 11.5px; color: #475569; }
+#invoice .invoice-judul { text-align: center; font-size: 19px; font-weight: 800; letter-spacing: .12em; margin: 20px 0 16px; }
+#invoice .invoice-info { margin-bottom: 16px; }
+#invoice .invoice-info-row { display: flex; flex-wrap: wrap; gap: 16px; padding: 8px 0; border-top: 1px solid #E2E8F0; }
+#invoice .invoice-info-row > div { flex: 1 1 200px; }
+#invoice .invoice-label { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748B; }
+#invoice .invoice-table { width: 100%; border-collapse: collapse; }
+#invoice .invoice-table th, #invoice .invoice-table td { padding: 7px 8px; border: 1px solid #CBD5E1; vertical-align: top; }
+#invoice .invoice-table thead th { background: #F1F5F9; font-size: 11px; text-transform: uppercase; letter-spacing: .03em; }
+#invoice .invoice-table tfoot td { background: #F8FAFC; font-size: 14px; }
+#invoice .invoice-table .invoice-group td { background: #EFF6FF; font-size: 11px; font-weight: 700; color: #0369A1; }
+#invoice .invoice-terbilang { margin-top: 12px; padding: 9px 12px; background: #F8FAFC; border-left: 3px solid #0284C7; font-style: italic; }
+#invoice .invoice-catatan { margin-top: 10px; font-size: 12px; color: #475569; }
+#invoice .invoice-ttd { display: flex; justify-content: space-between; gap: 40px; margin-top: 36px; }
+#invoice .invoice-ttd > div { flex: 1; text-align: center; }
+#invoice .invoice-ttd-judul { font-weight: 700; }
+#invoice .invoice-ttd-nama { margin-top: 4px; }
+#invoice .invoice-ttd-garis { margin-top: 46px; border-top: 1px solid #0F172A; padding-top: 4px; font-size: 11px; color: #64748B; }
+#invoice .invoice-footer-note { margin-top: 22px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 10.5px; color: #94A3B8; text-align: center; }
+#invoice .text-end { text-align: right !important; }
+#invoice .small { font-size: 11.5px; }
+#invoice .badge { display: inline-block; padding: 2px 7px; border-radius: .25rem; font-size: 11px; font-weight: 700; }
+#invoice .bg-success { background: #198754; color: #fff; }
+#invoice .bg-warning { background: #FFC107; color: #0F172A; }
+@media print {
+    @page { size: A4; margin: 12mm; }
+    body * { visibility: hidden !important; }
+    #invoice, #invoice * { visibility: visible !important; }
+    #invoice {
+        position: absolute; left: 0; top: 0; margin: 0; padding: 0; width: 100%;
+        max-width: none; border: 0; box-shadow: none; background: #fff;
+    }
+    #invoice .invoice-table th, #invoice .invoice-table td { padding: 5px 6px; }
+    #invoice .invoice-ttd { margin-top: 26px; }
+    #invoice .invoice-ttd-garis { margin-top: 36px; }
+    .no-print, .portal-header, .app-sidebar, .portal-footer, .skip-link { display: none !important; }
+}
+</style>
 
 <div class="page-head no-print">
     <div>
@@ -70,7 +118,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div id="invoice" class="invoice-paper">
     <div class="invoice-kop">
-        <img src="<?= base_url('/logo/images.png') ?>" alt="Logo BUMK UMGO" class="invoice-logo">
+        <img src="<?= base_url('/logo/logobumk.jpeg') ?>" alt="Logo BUMK UMGO" class="invoice-logo">
         <div>
             <div class="invoice-unit">QMAS AIR MINERAL</div>
             <div class="invoice-alamat">Badan Usaha Milik Kampus · Universitas Muhammadiyah Gorontalo</div>
