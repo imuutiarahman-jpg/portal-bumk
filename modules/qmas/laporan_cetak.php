@@ -98,32 +98,33 @@ require_once __DIR__ . '/../../includes/header.php';
 ?>
 <style>
 #cetak.cetak-paper {
-    background: #fff; color: #0F172A; padding: 24px 28px; max-width: 1100px;
-    margin: 0 auto; font-size: 12px; line-height: 1.45;
+    background: #fff; color: #0F172A; padding: 16px 20px; max-width: 1100px;
+    margin: 0 auto; font-size: 11.5px; line-height: 1.4;
 }
-#cetak .cetak-kop { display: flex; align-items: center; gap: 14px; padding-bottom: 12px; border-bottom: 3px solid #0284C7; }
-#cetak .cetak-logo { width: 60px; height: 60px; object-fit: contain; flex: 0 0 60px; }
-#cetak .cetak-unit { font-size: 17px; font-weight: 800; letter-spacing: .04em; color: #0369A1; }
-#cetak .cetak-alamat { font-size: 11px; color: #475569; }
-#cetak .cetak-judul { text-align: center; font-size: 18px; font-weight: 800; letter-spacing: .1em; margin: 18px 0 6px; }
-#cetak .cetak-periode { text-align: center; font-size: 12px; color: #475569; margin-bottom: 16px; }
-#cetak .cetak-section { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: #0369A1; margin: 16px 0 8px; }
-#cetak .cetak-table { width: 100%; border-collapse: collapse; }
-#cetak .cetak-table th, #cetak .cetak-table td { padding: 6px 7px; border: 1px solid #CBD5E1; vertical-align: top; }
-#cetak .cetak-table thead th { background: #F1F5F9; font-size: 10.5px; text-transform: uppercase; letter-spacing: .03em; }
-#cetak .cetak-table tfoot td { background: #F8FAFC; font-weight: 800; }
+#cetak .cetak-kop { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; border-bottom: 2px solid #0284C7; }
+#cetak .cetak-logo { width: 54px; height: 54px; object-fit: contain; flex: 0 0 54px; }
+#cetak .cetak-unit { font-size: 16px; font-weight: 800; letter-spacing: .04em; color: #0369A1; }
+#cetak .cetak-alamat { font-size: 10.5px; color: #475569; line-height: 1.25; }
+#cetak .cetak-judul { text-align: center; font-size: 17px; font-weight: 800; letter-spacing: .1em; margin: 12px 0 3px; }
+#cetak .cetak-periode { text-align: center; font-size: 10.5px; color: #475569; margin-bottom: 10px; }
+#cetak .cetak-section { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .05em; color: #0369A1; margin: 12px 0 5px; }
+#cetak .cetak-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+#cetak .cetak-table th, #cetak .cetak-table td { padding: 4px 5px; border: 1px solid #CBD5E1; vertical-align: middle; font-size: 10px; overflow-wrap: anywhere; }
+#cetak .cetak-table thead th { background: #F1F5F9; font-size: 9.5px; text-transform: uppercase; letter-spacing: .02em; }
 #cetak .cetak-table .text-end { text-align: right !important; }
-#cetak .cetak-summary th, #cetak .cetak-summary td { padding: 7px 9px; border: 1px solid #CBD5E1; }
-#cetak .cetak-summary th { background: #F1F5F9; font-size: 11px; text-transform: uppercase; color: #475569; text-align: left; width: 25%; }
-#cetak .cetak-summary td { font-weight: 700; }
-#cetak .cetak-note { margin-top: 8px; font-size: 11px; color: #475569; }
-#cetak .cetak-footer { margin-top: 22px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 10.5px; color: #94A3B8; text-align: center; }
+#cetak .cetak-table .cetak-total td { background: #F8FAFC; font-weight: 800; }
+#cetak .cetak-summary { width: 100%; border-collapse: collapse; table-layout: fixed; }
+#cetak .cetak-summary th, #cetak .cetak-summary td { padding: 5px 8px; border: 1px solid #CBD5E1; font-size: 11px; }
+#cetak .cetak-summary th { background: #F1F5F9; text-transform: uppercase; color: #475569; text-align: left; width: 25%; font-size: 10px; }
+#cetak .cetak-summary td { font-weight: 700; text-align: right; }
+#cetak .cetak-note { margin-top: 5px; font-size: 10px; color: #475569; }
+#cetak .cetak-footer { margin-top: 14px; padding-top: 6px; border-top: 1px solid #E2E8F0; font-size: 10px; color: #94A3B8; text-align: center; }
 @media print {
-    @page { size: A4 landscape; margin: 10mm; }
+    @page { size: A4 landscape; margin: 8mm; }
     body * { visibility: hidden !important; }
     #cetak, #cetak * { visibility: visible !important; }
     #cetak { position: absolute; left: 0; top: 0; margin: 0; padding: 0; width: 100%; max-width: none; }
-    #cetak .cetak-table th, #cetak .cetak-table td { padding: 4px 5px; font-size: 10px; }
+    #cetak .cetak-table th, #cetak .cetak-table td { padding: 3px 4px; font-size: 9px; }
     #cetak .cetak-table thead { display: table-header-group; }
     #cetak .cetak-table tr { page-break-inside: avoid; }
     .no-print, .portal-header, .app-sidebar, .portal-footer, .skip-link { display: none !important; }
@@ -184,30 +185,34 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
 
     <div class="cetak-section">Riwayat Setoran ke Bank</div>
-    <div class="cetak-note" style="margin:0 0 6px">Difilter berdasarkan tanggal setor ke bank (bisa berbeda dari tanggal transaksi).</div>
-    <table class="cetak-table">
-        <thead><tr>
-            <th>Tanggal Setor</th><th>No. Batch</th><th>Bank</th>
-            <th class="text-end">Jumlah Trx</th><th class="text-end">Nominal Setor</th><th>Dicatat Oleh</th>
-        </tr></thead>
-        <tbody>
-        <?php if (!$setorBatches): ?><tr><td colspan="6" class="text-center text-muted">Belum ada setoran pada rentang ini.</td></tr><?php endif; ?>
-        <?php foreach ($setorBatches as $b): ?>
-            <tr>
-                <td><?= e(tgl($b['setor_date'], true)) ?></td>
-                <td><?= e($b['batch_no']) ?></td>
-                <td><?= e($b['bank']) ?></td>
-                <td class="text-end"><?= angka($b['trx']) ?></td>
-                <td class="text-end"><?= rupiah($b['total']) ?></td>
-                <td><?= e($b['user_name'] ?? '-') ?></td>
+    <?php if (!$setorBatches): ?>
+        <div class="cetak-note" style="margin:0">Belum ada setoran pada rentang ini.</div>
+    <?php else: ?>
+        <div class="cetak-note" style="margin:0 0 5px">Difilter berdasarkan tanggal setor ke bank (bisa berbeda dari tanggal transaksi).</div>
+        <table class="cetak-table">
+            <colgroup><col style="width:15%"><col style="width:18%"><col style="width:12%"><col style="width:12%"><col style="width:18%"><col style="width:25%"></colgroup>
+            <thead><tr>
+                <th>Tanggal Setor</th><th>No. Batch</th><th>Bank</th>
+                <th class="text-end">Jumlah Trx</th><th class="text-end">Nominal Setor</th><th>Dicatat Oleh</th>
+            </tr></thead>
+            <tbody>
+            <?php foreach ($setorBatches as $b): ?>
+                <tr>
+                    <td><?= e(tgl($b['setor_date'], true)) ?></td>
+                    <td><?= e($b['batch_no']) ?></td>
+                    <td><?= e($b['bank']) ?></td>
+                    <td class="text-end"><?= angka($b['trx']) ?></td>
+                    <td class="text-end"><?= rupiah($b['total']) ?></td>
+                    <td><?= e($b['user_name'] ?? '-') ?></td>
+                </tr>
+            <?php endforeach; ?>
+            <tr class="cetak-total">
+                <td colspan="4" class="text-end">TOTAL SETOR</td>
+                <td class="text-end"><?= rupiah($totalSetorBatch) ?></td><td></td>
             </tr>
-        <?php endforeach; ?>
-        </tbody>
-        <tfoot><tr>
-            <td colspan="4" class="text-end">TOTAL SETOR</td>
-            <td class="text-end"><?= rupiah($totalSetorBatch) ?></td><td></td>
-        </tr></tfoot>
-    </table>
+            </tbody>
+        </table>
+    <?php endif; ?>
 
     <div class="cetak-section">Ringkasan per Jenis Kemasan</div>
     <table class="cetak-table" style="max-width:420px">
@@ -220,6 +225,11 @@ require_once __DIR__ . '/../../includes/header.php';
 
     <div class="cetak-section">Detail Transaksi</div>
     <table class="cetak-table">
+        <colgroup>
+            <col style="width:13%"><col style="width:9%"><col style="width:13%"><col style="width:7%">
+            <col style="width:9%"><col style="width:8%"><col style="width:8%"><col style="width:8%">
+            <col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:8%">
+        </colgroup>
         <thead><tr>
             <th>No. Transaksi</th><th>Tanggal</th><th>Pelanggan</th><th>Jenis</th><th>Status</th>
             <th>Tgl Lunas</th><th>Tgl Setor</th><th class="text-end">Setor</th>
@@ -242,16 +252,16 @@ require_once __DIR__ . '/../../includes/header.php';
                 <td class="text-end"><?= rupiah((float) $r['total_amount'] - $hpp) ?></td>
             </tr>
         <?php endforeach; ?>
-        </tbody>
-        <tfoot><tr>
+        <?php if ($rows): ?><tr class="cetak-total">
             <td colspan="9" class="text-end">TOTAL</td>
             <td class="text-end"><?= rupiah($sumTotal) ?></td>
             <td class="text-end"><?= rupiah($costs['hpp']) ?></td>
             <td class="text-end"><?= rupiah($costs['laba']) ?></td>
-        </tr></tfoot>
+        </tr><?php endif; ?>
+        </tbody>
     </table>
 
-    <div class="cetak-footer">Laporan Keuangan Qmas · <?= e(APP_NAME) ?> · halaman 1</div>
+    <div class="cetak-footer">Laporan Keuangan Qmas · <?= e(APP_NAME) ?></div>
 </div>
 
 <?php require_once __DIR__ . '/../../includes/footer.php'; ?>
