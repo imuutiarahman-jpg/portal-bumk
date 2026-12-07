@@ -78,11 +78,6 @@ require_once __DIR__ . '/../../includes/header.php';
 #invoice .invoice-table .invoice-group td { background: #EFF6FF; font-size: 11px; font-weight: 700; color: #0369A1; }
 #invoice .invoice-terbilang { margin-top: 12px; padding: 9px 12px; background: #F8FAFC; border-left: 3px solid #0284C7; font-style: italic; }
 #invoice .invoice-catatan { margin-top: 10px; font-size: 12px; color: #475569; }
-#invoice .invoice-ttd { display: flex; justify-content: space-between; gap: 40px; margin-top: 36px; }
-#invoice .invoice-ttd > div { flex: 1; text-align: center; }
-#invoice .invoice-ttd-judul { font-weight: 700; }
-#invoice .invoice-ttd-nama { margin-top: 4px; }
-#invoice .invoice-ttd-garis { margin-top: 46px; border-top: 1px solid #0F172A; padding-top: 4px; font-size: 11px; color: #64748B; }
 #invoice .invoice-footer-note { margin-top: 22px; padding-top: 8px; border-top: 1px solid #E2E8F0; font-size: 10.5px; color: #94A3B8; text-align: center; }
 #invoice .text-end { text-align: right !important; }
 #invoice .small { font-size: 11.5px; }
@@ -98,8 +93,6 @@ require_once __DIR__ . '/../../includes/header.php';
         max-width: none; border: 0; box-shadow: none; background: #fff;
     }
     #invoice .invoice-table th, #invoice .invoice-table td { padding: 5px 6px; }
-    #invoice .invoice-ttd { margin-top: 26px; }
-    #invoice .invoice-ttd-garis { margin-top: 36px; }
     .no-print, .portal-header, .app-sidebar, .portal-footer, .skip-link { display: none !important; }
 }
 </style>
@@ -170,19 +163,6 @@ require_once __DIR__ . '/../../includes/header.php';
     <?php if ($inv['notes']): ?>
         <div class="invoice-catatan"><b>Catatan:</b> <?= e($inv['notes']) ?></div>
     <?php endif; ?>
-
-    <div class="invoice-ttd">
-        <div>
-            <div class="invoice-ttd-judul">Mengetahui,</div>
-            <div class="invoice-ttd-nama">Pimpinan BUMK UMGO</div>
-            <div class="invoice-ttd-garis"></div>
-        </div>
-        <div>
-            <div class="invoice-ttd-judul">Gorontalo, <?= tgl($inv['invoice_date']) ?></div>
-            <div class="invoice-ttd-nama">Admin Qmas Air Mineral</div>
-            <div class="invoice-ttd-garis"></div>
-        </div>
-    </div>
 
     <div class="invoice-footer-note">Dokumen ini dibuat dari transaksi yang tersimpan di Portal BUMK UMGO. Pembayaran dapat dikonfirmasi ke admin Qmas.</div>
 </div>
