@@ -77,6 +77,23 @@ foreach (all('SELECT transaction_id, SUM(quantity*unit_cost) hpp FROM qmas_trans
 }
 $kinds = all("SELECT p.kind, SUM(i.quantity) qty FROM qmas_transaction_items i JOIN qmas_products p ON p.id=i.product_id JOIN qmas_transactions t ON t.id=i.transaction_id WHERE DATE(t.transaction_date) BETWEEN ? AND ? AND t.payment_status <> 'sumbangan' GROUP BY p.kind", [$from, $to]);
 
+// Riwayat setoran ke bank difilter TANGGAL SETOR, bukan tanggal transaksi.
+$setorBatches = [];
+$totalSetorBatch = 0;
+try {
+    $setorBatches = all('SELECT s.batch_no, s.bank, s.setor_date,
+                                COUNT(*) items, COUNT(DISTINCT s.transaction_id) trx,
+                                SUM(s.amount) total, u.full_name user_name
+                         FROM qmas_setor_items s
+                         LEFT JOIN users u ON u.id = s.user_id
+                         WHERE DATE(s.setor_date) BETWEEN ? AND ?
+                         GROUP BY s.batch_no, s.bank, s.setor_date, u.full_name
+                         ORDER BY s.setor_date DESC, s.batch_no DESC', [$from, $to]);
+    foreach ($setorBatches as $b) $totalSetorBatch += (float) $b['total'];
+} catch (Throwable $e) {
+    // Tabel setoran belum tersedia (migrasi belum dijalankan).
+}
+
 require_once __DIR__ . '/../../includes/header.php';
 ?>
 <style>
@@ -156,11 +173,41 @@ require_once __DIR__ . '/../../includes/header.php';
             <th>Transfer · BSI</th><td><?= rupiah($perBank['BSI']) ?></td>
             <th>Transfer · Muamalat</th><td><?= rupiah($perBank['MUAMALAT']) ?></td>
         </tr>
+        <tr>
+            <th>Total Setor ke Bank</th><td><?= rupiah($totalSetorBatch) ?></td>
+            <th>Jumlah Batch Setoran</th><td><?= angka(count($setorBatches)) ?></td>
+        </tr>
     </table>
     <div class="cetak-note">
         Tunai dihitung mulai <?= e(date('d M Y', strtotime(LAPORAN_TUNAI_SEJAK))) ?>. Transfer termasuk tunai sebelum tanggal tersebut.
         Sumbangan tidak termasuk omzet/laba.
     </div>
+
+    <div class="cetak-section">Riwayat Setoran ke Bank</div>
+    <div class="cetak-note" style="margin:0 0 6px">Difilter berdasarkan tanggal setor ke bank (bisa berbeda dari tanggal transaksi).</div>
+    <table class="cetak-table">
+        <thead><tr>
+            <th>Tanggal Setor</th><th>No. Batch</th><th>Bank</th>
+            <th class="text-end">Jumlah Trx</th><th class="text-end">Nominal Setor</th><th>Dicatat Oleh</th>
+        </tr></thead>
+        <tbody>
+        <?php if (!$setorBatches): ?><tr><td colspan="6" class="text-center text-muted">Belum ada setoran pada rentang ini.</td></tr><?php endif; ?>
+        <?php foreach ($setorBatches as $b): ?>
+            <tr>
+                <td><?= e(tgl($b['setor_date'], true)) ?></td>
+                <td><?= e($b['batch_no']) ?></td>
+                <td><?= e($b['bank']) ?></td>
+                <td class="text-end"><?= angka($b['trx']) ?></td>
+                <td class="text-end"><?= rupiah($b['total']) ?></td>
+                <td><?= e($b['user_name'] ?? '-') ?></td>
+            </tr>
+        <?php endforeach; ?>
+        </tbody>
+        <tfoot><tr>
+            <td colspan="4" class="text-end">TOTAL SETOR</td>
+            <td class="text-end"><?= rupiah($totalSetorBatch) ?></td><td></td>
+        </tr></tfoot>
+    </table>
 
     <div class="cetak-section">Ringkasan per Jenis Kemasan</div>
     <table class="cetak-table" style="max-width:420px">

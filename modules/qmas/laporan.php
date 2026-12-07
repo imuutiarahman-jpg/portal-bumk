@@ -76,6 +76,25 @@ $costMap = [];
 foreach (all('SELECT transaction_id, SUM(quantity*unit_cost) hpp FROM qmas_transaction_items GROUP BY transaction_id') as $c) {
     $costMap[$c['transaction_id']] = (float) $c['hpp'];
 }
+
+// Riwayat setoran ke bank: dikelompokkan per batch, difilter TANGGAL SETOR.
+// Ini bisa berbeda dari tanggal transaksi pada tabel detail di bawah.
+$setorBatches = [];
+$totalSetorBatch = 0;
+try {
+    $setorBatches = all('SELECT s.batch_no, s.bank, s.setor_date,
+                                COUNT(*) items, COUNT(DISTINCT s.transaction_id) trx,
+                                SUM(s.amount) total, u.full_name user_name
+                         FROM qmas_setor_items s
+                         LEFT JOIN users u ON u.id = s.user_id
+                         WHERE DATE(s.setor_date) BETWEEN ? AND ?
+                         GROUP BY s.batch_no, s.bank, s.setor_date, u.full_name
+                         ORDER BY s.setor_date DESC, s.batch_no DESC', [$from, $to]);
+    foreach ($setorBatches as $b) $totalSetorBatch += (float) $b['total'];
+} catch (Throwable $e) {
+    // Tabel setoran belum tersedia (migrasi belum dijalankan).
+}
+
 $trendMap = [];
 foreach ($rows as $r) {
     if ($r['payment_status'] === 'sumbangan') continue;
@@ -161,7 +180,37 @@ document.getElementById('btnFilter').addEventListener('click', function () {
         Rincian pelunasan: Tunai <b class="text-dark"><?= rupiah($sumTunai) ?></b> ·
         Transfer <b class="text-primary"><?= rupiah($sumTransfer) ?></b>
         (BSI <?= rupiah($perBank['BSI']) ?>, Muamalat <?= rupiah($perBank['MUAMALAT']) ?>) ·
-        Piutang <b class="text-warning"><?= rupiah($sumPiutang) ?></b>
+        Piutang <b class="text-warning"><?= rupiah($sumPiutang) ?></b><br>
+        Setor ke bank pada periode ini: <b class="text-success"><?= rupiah($totalSetorBatch) ?></b>
+    </div>
+</div>
+
+<div class="card content-card mb-3">
+    <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Riwayat Setoran ke Bank (<?= e($from) ?> s/d <?= e($to) ?>)</span>
+        <span class="small text-muted">Difilter berdasarkan tanggal setor ke bank</span>
+    </div>
+    <div class="table-responsive">
+        <table class="table table-sm mb-0 align-middle">
+            <thead class="table-light"><tr>
+                <th>Tanggal Setor</th><th>No. Batch</th><th>Bank</th>
+                <th class="text-end">Jumlah Trx</th><th class="text-end">Nominal Setor</th><th>Dicatat Oleh</th>
+            </tr></thead>
+            <tbody>
+            <?php if (!$setorBatches): ?><tr><td colspan="6" class="empty-state">Belum ada setoran pada rentang ini.</td></tr><?php endif; ?>
+            <?php foreach ($setorBatches as $b): ?>
+                <tr>
+                    <td class="small"><?= tgl($b['setor_date'], true) ?></td>
+                    <td class="small fw-semibold"><?= e($b['batch_no']) ?></td>
+                    <td class="small"><?= e($b['bank']) ?></td>
+                    <td class="text-end small"><?= angka($b['trx']) ?></td>
+                    <td class="text-end fw-semibold"><?= rupiah($b['total']) ?></td>
+                    <td class="small text-muted"><?= e($b['user_name'] ?? '-') ?></td>
+                </tr>
+            <?php endforeach; ?>
+            </tbody>
+            <tfoot><tr class="fw-bold"><td colspan="4" class="text-end">TOTAL SETOR</td><td class="text-end text-success"><?= rupiah($totalSetorBatch) ?></td><td></td></tr></tfoot>
+        </table>
     </div>
 </div>
 
