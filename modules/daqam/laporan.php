@@ -18,6 +18,31 @@ $trendMap = [];
 foreach ($rows as $r) { $k = date('M Y', strtotime($r['order_date'])); $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount']; }
 $trendLabels = array_keys($trendMap); $trendData = array_values($trendMap);
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($rows as $r) {
+        $xlsxRows[] = [
+            $r['order_no'], tgl($r['order_date'], true), $r['order_type'], $r['table_no'] ?: '-',
+            $r['payment_method'], (float) $r['total_amount'],
+        ];
+    }
+    export_xlsx(
+        'LAPORAN PENJUALAN DAQAM · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'No Order', 'group' => 'ORDER',       'width' => 20, 'format' => 'text'],
+            ['label' => 'Waktu',    'group' => 'ORDER',       'width' => 18, 'format' => 'text'],
+            ['label' => 'Tipe',     'group' => 'ORDER',       'width' => 12, 'format' => 'text'],
+            ['label' => 'Meja',     'group' => 'ORDER',       'width' => 10, 'format' => 'text'],
+            ['label' => 'Metode',   'group' => 'PEMBAYARAN',  'width' => 14, 'format' => 'text'],
+            ['label' => 'Total',    'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        ['_label' => 'TOTAL', '_label_col' => 4, 5 => $total],
+        'laporan-daqam-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="laporan-daqam-'.$from.'-sd-'.$to.'.csv"');
@@ -54,7 +79,7 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="row g-3">
     <div class="col-lg-8"><div class="card content-card">
-        <div class="card-header d-flex justify-content-between"><span>Detail Order</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/daqam/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a></div>
+        <div class="card-header d-flex justify-content-between"><span>Detail Order</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/daqam/laporan.php?from='.$from.'&to='.$to.'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a></div>
         <div class="table-responsive"><table class="table table-sm mb-0">
             <thead class="table-light"><tr><th>No. Order</th><th>Waktu</th><th>Tipe</th><th>Meja</th><th>Bayar</th><th class="text-end">Total</th></tr></thead>
             <tbody><?php if (!$rows): ?><tr><td colspan="6" class="empty-state">Tidak ada order.</td></tr><?php endif; ?>

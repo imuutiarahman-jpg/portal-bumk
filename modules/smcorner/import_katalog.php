@@ -90,6 +90,31 @@ if (!$latestBatch) $latestBatch = val('SELECT import_batch FROM sm_catalog_summa
 $saved = $latestBatch ? all('SELECT * FROM sm_catalog_summary WHERE import_batch=? ORDER BY is_total, id', [$latestBatch]) : [];
 $savedDate = $saved[0]['export_date'] ?? '';
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($saved as $s) {
+        $xlsxRows[] = [
+            $s['category_name'], (int) $s['product_count'], (int) $s['variant_count'],
+            (float) $s['stock_total'], (float) $s['inventory_value'], (float) $s['avg_price'],
+        ];
+    }
+    export_xlsx(
+        'RINGKASAN KATALOG SM CORNER' . ($savedDate ? ' · ' . $savedDate : ''),
+        [
+            ['label' => 'Kategori',        'group' => 'KATALOG',     'width' => 26, 'format' => 'text'],
+            ['label' => 'Jumlah Produk',   'group' => 'KATALOG',     'width' => 14, 'format' => 'number'],
+            ['label' => 'Jumlah Varian',   'group' => 'KATALOG',     'width' => 14, 'format' => 'number'],
+            ['label' => 'Total Stok',      'group' => 'STOK & NILAI', 'width' => 14, 'format' => 'number'],
+            ['label' => 'Nilai Inventori', 'group' => 'STOK & NILAI', 'width' => 18, 'format' => 'currency'],
+            ['label' => 'Rata-rata Harga', 'group' => 'STOK & NILAI', 'width' => 18, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        [],
+        'ringkasan-katalog-smcorner'
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="ringkasan-katalog-smcorner.csv"');
@@ -194,7 +219,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <?php endif; ?>
 
 <?php if ($saved): ?>
-<div class="card content-card mt-3"><div class="card-header d-flex justify-content-between"><span>Data Tersimpan — Ekspor: <?= e($savedDate ?: '-') ?></span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/import_katalog.php?export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export CSV</a></div>
+<div class="card content-card mt-3"><div class="card-header d-flex justify-content-between"><span>Data Tersimpan — Ekspor: <?= e($savedDate ?: '-') ?></span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/import_katalog.php?export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a></div>
     <div class="table-responsive"><table class="table table-sm mb-0"><thead class="table-light"><tr><th>Kategori</th><th class="text-end">Produk</th><th class="text-end">Varian</th><th class="text-end">Stok</th><th class="text-end">Nilai Inventori</th><th class="text-end">Rata-rata</th></tr></thead>
         <tbody><?php foreach ($saved as $s): ?><tr class="<?= $s['is_total'] ? 'fw-bold table-light' : '' ?>"><td><?= e($s['category_name']) ?></td><td class="text-end"><?= angka($s['product_count']) ?></td><td class="text-end"><?= angka($s['variant_count']) ?></td><td class="text-end"><?= angka($s['stock_total']) ?></td><td class="text-end"><?= rupiah($s['inventory_value']) ?></td><td class="text-end"><?= rupiah($s['avg_price']) ?></td></tr><?php endforeach; ?></tbody>
     </table></div>

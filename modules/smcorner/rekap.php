@@ -32,6 +32,35 @@ foreach ($rows as $r) {
     $chartHpp[] = max(0, (float) $r['omzet'] - $laba);
 }
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($rows as $r) {
+        $laba = $labaMap[$r['periode']] ?? 0;
+        $xlsxRows[] = [
+            $r['periode'], (int) $r['trx'], (float) $r['omzet'],
+            max(0, (float) $r['omzet'] - $laba), (float) $laba,
+        ];
+    }
+    export_xlsx(
+        'REKAP BULANAN SM CORNER · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'Periode',           'group' => 'PERIODE',   'width' => 14, 'format' => 'text'],
+            ['label' => 'Jumlah Transaksi',  'group' => 'PERIODE',   'width' => 16, 'format' => 'number'],
+            ['label' => 'Omzet',             'group' => 'KEUANGAN',  'width' => 17, 'format' => 'currency'],
+            ['label' => 'HPP',               'group' => 'KEUANGAN',  'width' => 16, 'format' => 'currency'],
+            ['label' => 'Laba',              'group' => 'KEUANGAN',  'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        [
+            '_label' => 'TOTAL', '_label_col' => 0,
+            1 => $tot['trx'], 2 => $tot['omzet'],
+            3 => max(0, $tot['omzet'] - $tot['laba']), 4 => $tot['laba'],
+        ],
+        'rekap-smcorner-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="rekap-smcorner-'.$from.'-sd-'.$to.'.csv"');
@@ -75,7 +104,7 @@ require_once __DIR__ . '/../../includes/header.php';
 </div></div>
 
 <div class="card content-card">
-    <div class="card-header d-flex justify-content-between"><span>Rekap per Bulan</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/rekap.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export CSV</a></div>
+    <div class="card-header d-flex justify-content-between"><span>Rekap per Bulan</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/rekap.php?from='.$from.'&to='.$to.'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a></div>
     <div class="table-responsive"><table class="table table-sm table-hover mb-0">
         <thead class="table-light"><tr><th>Periode</th><th class="text-end">Trx</th><th class="text-end">Omzet</th><th class="text-end">HPP</th><th class="text-end">Laba</th></tr></thead>
         <tbody><?php if (!$rows): ?><tr><td colspan="5" class="empty-state">Belum ada transaksi pada rentang ini.</td></tr><?php endif; ?>

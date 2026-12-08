@@ -81,6 +81,31 @@ if ($supplierFilter !== '') { $where .= ' AND supplier_name LIKE ?'; $params[] =
 $report = all('SELECT * FROM sm_purchases WHERE ' . $where . ' ORDER BY purchase_date DESC', $params);
 $reportTotal = 0; foreach ($report as $r) $reportTotal += (float) $r['total_amount'];
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($report as $r) {
+        $xlsxRows[] = [
+            $r['purchase_no'], tgl($r['purchase_date'], true), $r['supplier_name'], $r['invoice_no'],
+            payment_label($r['payment_status'], $r['bank']), (float) $r['total_amount'],
+        ];
+    }
+    export_xlsx(
+        'LAPORAN PEMBELIAN SM CORNER · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'No Nota',    'group' => 'NOTA',        'width' => 20, 'format' => 'text'],
+            ['label' => 'Tanggal',    'group' => 'NOTA',        'width' => 18, 'format' => 'text'],
+            ['label' => 'Supplier',   'group' => 'NOTA',        'width' => 24, 'format' => 'text'],
+            ['label' => 'No Invoice', 'group' => 'NOTA',        'width' => 18, 'format' => 'text'],
+            ['label' => 'Status',     'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'text'],
+            ['label' => 'Total',      'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        ['_label' => 'TOTAL', '_label_col' => 4, 5 => $reportTotal],
+        'laporan-pembelian-smcorner-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="laporan-pembelian-smcorner-'.$from.'-sd-'.$to.'.csv"');
@@ -165,7 +190,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <div class="col-md-3"><label class="form-label small fw-semibold">Dari</label><input type="date" name="from" class="form-control form-control-sm" value="<?= e($from) ?>"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Sampai</label><input type="date" name="to" class="form-control form-control-sm" value="<?= e($to) ?>"></div>
         <div class="col-md-3"><label class="form-label small fw-semibold">Supplier</label><input name="supplier" class="form-control form-control-sm" value="<?= e($supplierFilter) ?>" placeholder="Semua supplier"></div>
-        <div class="col-md-auto"><button class="btn btn-sm btn-success">Tampilkan</button> <a class="btn btn-sm btn-outline-success" href="<?= base_url('/modules/smcorner/pembelian.php?from='.$from.'&to='.$to.'&supplier='.urlencode($supplierFilter).'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export CSV</a></div>
+        <div class="col-md-auto"><button class="btn btn-sm btn-success">Tampilkan</button> <a class="btn btn-sm btn-outline-success" href="<?= base_url('/modules/smcorner/pembelian.php?from='.$from.'&to='.$to.'&supplier='.urlencode($supplierFilter).'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a></div>
     </form>
     <div class="table-responsive"><table class="table table-sm mb-0"><thead class="table-light"><tr><th>No. Nota</th><th>Tanggal</th><th>Supplier</th><th>Invoice</th><th>Status</th><th class="text-end">Total</th></tr></thead>
         <tbody><?php if (!$report): ?><tr><td colspan="6" class="empty-state">Tidak ada pembelian pada rentang ini.</td></tr><?php endif; ?>

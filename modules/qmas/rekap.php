@@ -72,6 +72,38 @@ foreach ($rows as $r) {
     $chartHpp[] = max(0, (float) $r['omzet'] - $laba);
 }
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($rows as $r) {
+        $xlsxRows[] = [
+            $r['periode'], (int) $r['trx'], (float) $r['omzet'], (float) $r['tunai'], (float) $r['transfer'],
+            (float) $r['bsi'], (float) $r['muamalat'], (float) $r['piutang'], (float) ($labaMap[$r['periode']] ?? 0),
+        ];
+    }
+    export_xlsx(
+        'REKAP TRANSAKSI BULANAN QMAS · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'Periode',              'group' => 'PERIODE',      'width' => 14, 'format' => 'text'],
+            ['label' => 'Jumlah Transaksi',     'group' => 'PERIODE',      'width' => 16, 'format' => 'number'],
+            ['label' => 'Omzet',                'group' => 'PENDAPATAN',   'width' => 17, 'format' => 'currency'],
+            ['label' => 'Tunai',                'group' => 'PENDAPATAN',   'width' => 16, 'format' => 'currency'],
+            ['label' => 'Transfer',             'group' => 'PENDAPATAN',   'width' => 16, 'format' => 'currency'],
+            ['label' => 'BSI',                  'group' => 'PENDAPATAN',   'width' => 14, 'format' => 'currency'],
+            ['label' => 'Muamalat',             'group' => 'PENDAPATAN',   'width' => 14, 'format' => 'currency'],
+            ['label' => 'Piutang Belum Lunas',  'group' => 'LAINNYA',      'width' => 18, 'format' => 'currency'],
+            ['label' => 'HPP/Laba',             'group' => 'LAINNYA',      'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        [
+            '_label' => 'TOTAL', '_label_col' => 0,
+            1 => $tot['trx'], 2 => $tot['omzet'], 3 => $tot['tunai'], 4 => $tot['transfer'],
+            5 => $tot['bsi'], 6 => $tot['muamalat'], 7 => $tot['piutang'], 8 => $tot['laba'],
+        ],
+        'rekap-qmas-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="rekap-qmas-'.$from.'-sd-'.$to.'.csv"');
@@ -125,7 +157,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <span>Rekap per Bulan</span>
         <div class="d-flex gap-2">
             <a class="btn btn-sm btn-outline-info" href="<?= base_url('/modules/qmas/rekap_cetak.php?from='.$from.'&to='.$to) ?>"><i class="bi bi-printer"></i> Cetak / PDF</a>
-            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/rekap.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Rekap CSV</a>
+            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/rekap.php?from='.$from.'&to='.$to.'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Rekap Excel</a>
         </div>
     </div>
     <div class="table-responsive">

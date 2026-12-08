@@ -18,6 +18,30 @@ $trendMap = [];
 foreach ($rows as $r) { $k = date('M Y', strtotime($r['transaction_date'])); $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount']; }
 $trendLabels = array_keys($trendMap); $trendData = array_values($trendMap);
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($rows as $r) {
+        $xlsxRows[] = [
+            $r['transaction_no'], tgl($r['transaction_date'], true), $r['customer_name'],
+            $r['payment_method'], (float) $r['total_amount'],
+        ];
+    }
+    export_xlsx(
+        'LAPORAN PENJUALAN SM CORNER · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'No Transaksi', 'group' => 'TRANSAKSI',   'width' => 22, 'format' => 'text'],
+            ['label' => 'Tanggal',      'group' => 'TRANSAKSI',   'width' => 18, 'format' => 'text'],
+            ['label' => 'Pelanggan',    'group' => 'TRANSAKSI',   'width' => 22, 'format' => 'text'],
+            ['label' => 'Metode',       'group' => 'PEMBAYARAN',  'width' => 14, 'format' => 'text'],
+            ['label' => 'Total',        'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        ['_label' => 'TOTAL', '_label_col' => 3, 4 => $total],
+        'laporan-smcorner-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="laporan-smcorner-'.$from.'-sd-'.$to.'.csv"');
@@ -55,7 +79,7 @@ require_once __DIR__ . '/../../includes/header.php';
 <div class="row g-3">
     <div class="col-lg-8">
         <div class="card content-card">
-            <div class="card-header d-flex justify-content-between"><span>Detail Transaksi</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a></div>
+            <div class="card-header d-flex justify-content-between"><span>Detail Transaksi</span><a class="btn btn-sm btn-success" href="<?= base_url('/modules/smcorner/laporan.php?from='.$from.'&to='.$to.'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a></div>
             <div class="table-responsive"><table class="table table-sm mb-0">
                 <thead class="table-light"><tr><th>No</th><th>Tanggal</th><th>Pelanggan</th><th>Bayar</th><th class="text-end">Total</th></tr></thead>
                 <tbody><?php if (!$rows): ?><tr><td colspan="5" class="empty-state">Tidak ada transaksi.</td></tr><?php endif; ?>

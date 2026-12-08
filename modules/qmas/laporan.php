@@ -104,6 +104,47 @@ foreach ($rows as $r) {
 $trendLabels = array_keys($trendMap);
 $trendData = array_values($trendMap);
 
+if (($_GET['export'] ?? '') === 'xlsx') {
+    require_once __DIR__ . '/../../includes/xlsx_writer.php';
+    $xlsxRows = [];
+    foreach ($rows as $r) {
+        $hpp = $costMap[$r['id']] ?? 0;
+        $st = qmas_laporan_status($r['payment_status'], $r['transaction_date']);
+        $info = $setorInfo[$r['id']] ?? ['setor' => 0, 'sisa' => 0, 'tanggal' => null];
+        $label = ($st === 'tunai' && $info['setor'] > 0) ? 'Tunai (Sebagian)' : payment_label($st, $r['bank']);
+        $tglSetor = $info['tanggal'] ?: $r['setor_date'];
+        $xlsxRows[] = [
+            $r['transaction_no'], tgl($r['transaction_date'], true), $r['customer_name'], $r['customer_type'], $label,
+            $r['lunas_date'] ? tgl($r['lunas_date']) : '', $tglSetor ? tgl($tglSetor) : '',
+            (float) $info['setor'], (float) $info['sisa'], (float) $r['total_amount'], (float) $hpp,
+            (float) $r['total_amount'] - $hpp,
+        ];
+    }
+    export_xlsx(
+        'LAPORAN KEUANGAN QMAS · ' . $from . ' s/d ' . $to,
+        [
+            ['label' => 'No Transaksi',   'group' => 'TRANSAKSI',   'width' => 22, 'format' => 'text'],
+            ['label' => 'Tanggal',        'group' => 'TRANSAKSI',   'width' => 18, 'format' => 'text'],
+            ['label' => 'Pelanggan',      'group' => 'TRANSAKSI',   'width' => 22, 'format' => 'text'],
+            ['label' => 'Jenis',          'group' => 'TRANSAKSI',   'width' => 12, 'format' => 'text'],
+            ['label' => 'Status',         'group' => 'TRANSAKSI',   'width' => 18, 'format' => 'text'],
+            ['label' => 'Tgl Lunas',      'group' => 'PEMBAYARAN',  'width' => 13, 'format' => 'text'],
+            ['label' => 'Tgl Setor',      'group' => 'PEMBAYARAN',  'width' => 13, 'format' => 'text'],
+            ['label' => 'Nominal Setor',  'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'currency'],
+            ['label' => 'Sisa Tunai',     'group' => 'PEMBAYARAN',  'width' => 16, 'format' => 'currency'],
+            ['label' => 'Total',          'group' => 'KEUANGAN',    'width' => 16, 'format' => 'currency'],
+            ['label' => 'HPP',            'group' => 'KEUANGAN',    'width' => 16, 'format' => 'currency'],
+            ['label' => 'Laba',           'group' => 'KEUANGAN',    'width' => 16, 'format' => 'currency'],
+        ],
+        $xlsxRows,
+        [
+            '_label' => 'TOTAL', '_label_col' => 9,
+            9 => $sumTotal, 10 => $costs['hpp'], 11 => $costs['laba'],
+        ],
+        'laporan-qmas-' . $from . '-sd-' . $to
+    );
+}
+
 if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Type: text/csv; charset=utf-8');
     header('Content-Disposition: attachment; filename="laporan-qmas-'.$from.'-sd-'.$to.'.csv"');
@@ -219,7 +260,7 @@ document.getElementById('btnFilter').addEventListener('click', function () {
         <span>Detail Transaksi (<?= e($from) ?> s/d <?= e($to) ?>)</span>
         <div class="d-flex gap-2">
             <a class="btn btn-sm btn-outline-info" href="<?= base_url('/modules/qmas/laporan_cetak.php?from='.$from.'&to='.$to) ?>"><i class="bi bi-printer"></i> Cetak / PDF</a>
-            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/laporan.php?from='.$from.'&to='.$to.'&export=csv') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel/CSV</a>
+            <a class="btn btn-sm btn-success" href="<?= base_url('/modules/qmas/laporan.php?from='.$from.'&to='.$to.'&export=xlsx') ?>"><i class="bi bi-file-earmark-excel"></i> Export Excel</a>
         </div>
     </div>
     <div class="table-responsive"><table class="table table-sm table-hover mb-0">
