@@ -17,36 +17,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($type, ['dine_in','take_away'], true)) $type = 'dine_in';
     $method = $_POST['payment_method'] ?? 'tunai';
     if (!in_array($method, ['tunai','qris'], true)) $method = 'tunai';
-    $table = clean($_POST['table_no'] ?? '');
-    $notes = clean($_POST['notes'] ?? '');
+    $table = mb_substr(clean($_POST['table_no'] ?? ''), 0, 10);
+    $notes = mb_substr(clean($_POST['notes'] ?? ''), 0, 255);
 
     $items = [];
+    // Akumulasi kebutuhan bahan untuk seluruh order, bukan per item.
+    // Bentuk: ingredient_id => ['name' => ..., 'qty' => total kebutuhan].
+    $need = [];
     foreach ($cart as $c) {
         $mid = (int)($c['id'] ?? 0); $qty = (int)($c['qty'] ?? 0);
         if ($mid < 1 || $qty < 1) continue;
         $m = row('SELECT * FROM daqam_menu WHERE id=?', [$mid]);
-        if (!$m || $m['status'] !== 'tersedia') { $errors[] = 'Menu '.$m['name'].' tidak tersedia.'; continue; }
-        $recipes = all('SELECT r.ingredient_id, r.quantity, g.stock, g.name FROM daqam_recipes r JOIN daqam_ingredients g ON g.id=r.ingredient_id WHERE r.menu_id=?', [$mid]);
-        foreach ($recipes as $rc) {
-            if ((float)$rc['stock'] < (float)$rc['quantity']*$qty) {
-                $errors[] = 'Bahan '.$rc['name'].' tidak cukup untuk '.$m['name'].'.';
-            }
+        if (!$m || $m['status'] !== 'tersedia') {
+            $errors[] = 'Menu '.($m['name'] ?? '#'.$mid).' tidak tersedia.';
+            continue;
         }
-        $items[] = ['menu'=>$m, 'qty'=>$qty, 'notes'=>clean($c['notes'] ?? ''), 'subtotal'=>(float)$m['price']*$qty, 'recipes'=>$recipes];
+        $recipes = all('SELECT r.ingredient_id, r.quantity, g.name FROM daqam_recipes r JOIN daqam_ingredients g ON g.id=r.ingredient_id WHERE r.menu_id=?', [$mid]);
+        foreach ($recipes as $rc) {
+            $needQty = (float)$rc['quantity'] * $qty;
+            if ($needQty <= 0) continue;
+            $gid = (int)$rc['ingredient_id'];
+            if (!isset($need[$gid])) $need[$gid] = ['name' => $rc['name'], 'qty' => 0.0];
+            $need[$gid]['qty'] += $needQty;
+        }
+        $items[] = ['menu'=>$m, 'qty'=>$qty, 'notes'=>mb_substr(clean($c['notes'] ?? ''), 0, 120), 'subtotal'=>(float)$m['price']*$qty];
     }
     if (!$items) $errors[] = 'Keranjang masih kosong.';
 
     if (!$errors) {
         $pdo = db(); $pdo->beginTransaction();
+        $stockError = null;
         try {
+            // Kunci baris bahan yang dibutuhkan agar dua kasir tidak saling
+            // mengalahkan pengecekan stok saat transaksi bersamaan.
+            foreach ($need as $gid => $info) {
+                $g = row('SELECT name, stock FROM daqam_ingredients WHERE id=? FOR UPDATE', [$gid]);
+                if (!$g || (float)$g['stock'] < $info['qty']) {
+                    $stockError = 'Bahan '.($g['name'] ?? $info['name']).' tidak cukup. Tersedia '.angka($g['stock'] ?? 0).', dibutuhkan '.angka($info['qty']).'.';
+                    throw new RuntimeException($stockError);
+                }
+            }
             $no = transaction_no('DQ', 'daqam_orders', 'order_no');
             $total = 0; foreach ($items as $it) $total += $it['subtotal'];
             run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,user_id,created_at) VALUES (?,NOW(),?,?,?,?,?,"selesai",?,NOW())', [$no,$type,$type==='dine_in'?$table:null,$notes,$method,$total,current_user()['id']]);
             $orderId = last_id();
             foreach ($items as $it) {
                 run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)', [$orderId,$it['menu']['id'],$it['qty'],$it['menu']['price'],$it['notes'],$it['subtotal']]);
-                foreach ($it['recipes'] as $rc) {
-                    run('UPDATE daqam_ingredients SET stock = stock - ? WHERE id=?', [(float)$rc['quantity']*$it['qty'], $rc['ingredient_id']]);
+            }
+            // Potong stok sekali per bahan dengan total seluruh item dalam order.
+            // Syarat stock >= kebutuhan melindungi jika baris berubah di luar kunci.
+            foreach ($need as $gid => $info) {
+                $stmt = $pdo->prepare('UPDATE daqam_ingredients SET stock = stock - ? WHERE id=? AND stock >= ?');
+                $stmt->execute([$info['qty'], $gid, $info['qty']]);
+                if ($stmt->rowCount() !== 1) {
+                    throw new RuntimeException('Stok bahan berubah saat transaksi. Silakan ulangi.');
                 }
             }
             $pdo->commit();
@@ -54,7 +78,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $receipt = ['no'=>$no,'type'=>$type,'table'=>$table,'method'=>$method,'total'=>$total,'time'=>date('d-m-Y H:i')];
             $receiptItems = $items;
             flash_set('success', 'Order '.$no.' berhasil disimpan.');
-        } catch (Throwable $e) { $pdo->rollBack(); $errors[] = 'Gagal menyimpan: '.$e->getMessage(); }
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            $errors[] = $stockError ?? 'Gagal menyimpan: '.$e->getMessage();
+        }
     }
 }
 
