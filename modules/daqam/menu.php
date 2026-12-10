@@ -11,6 +11,107 @@ $errors = [];
 $editId = (int)($_GET['edit'] ?? 0);
 $editMenu = $editId ? row('SELECT * FROM daqam_menu WHERE id=?', [$editId]) : null;
 
+$recipeText = '';
+$previewRows = [];
+$previewMenuId = 0;
+
+/* ---------- Helper input resep lengkap ---------- */
+function daqam_recipe_kind_ready(): bool
+{
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try { $ready = (bool) row("SHOW COLUMNS FROM daqam_ingredients LIKE 'kind'"); }
+    catch (Throwable $e) { $ready = false; }
+    return $ready;
+}
+
+function daqam_recipe_cols_ready(): bool
+{
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try { $ready = (bool) row("SHOW COLUMNS FROM daqam_recipes LIKE 'min_qty'"); }
+    catch (Throwable $e) { $ready = false; }
+    return $ready;
+}
+
+function daqam_recipe_unit(string $unit): string
+{
+    $map = [
+        'ml' => 'ml', 'g' => 'g', 'gram' => 'g', 'gr' => 'g', 'kg' => 'kg',
+        'pcs' => 'pcs', 'pc' => 'pcs', 'butir' => 'butir', 'buah' => 'buah',
+        'sdm' => 'sdm', 'sendok' => 'sdm', 'lembar' => 'lembar', 'potong' => 'potong',
+        'liter' => 'Liter', 'l' => 'Liter',
+    ];
+    $key = strtolower(trim($unit));
+    return $map[$key] ?? trim($unit);
+}
+
+function daqam_recipe_alias(string $name): string
+{
+    $key = strtolower(preg_replace('/\s+/u', ' ', trim($name)));
+    $map = [
+        'espresso'                    => 'Kopi Bubuk',
+        'kopi hitam pekat'            => 'Kopi Bubuk',
+        'susu cair full cream dingin' => 'Susu Cair Full Cream',
+        'susu cair full cream'        => 'Susu Cair Full Cream',
+        'susu cair'                   => 'Susu Cair Full Cream',
+        'sirup gula aren cair'        => 'Sirup Gula Aren',
+        'sirup gula aren'             => 'Sirup Gula Aren',
+        'gula aren cair'              => 'Sirup Gula Aren',
+        'es batu'                     => 'Es Batu',
+        'es'                          => 'Es Batu',
+    ];
+    return $map[$key] ?? $name;
+}
+
+/** Parses "30–35 ml espresso", "Nama: 12 pcs", atau "Es batu secukupnya (sekitar 150–180 g)". */
+function daqam_recipe_parse_line(string $line): ?array
+{
+    $raw = trim(preg_replace('/\s+/u', ' ', $line));
+    if ($raw === '') return null;
+
+    $original = $raw;
+    $note = '';
+    if (preg_match('/\(([^)]*)\)/u', $raw, $m)) {
+        $note = trim($m[1]);
+        $raw = trim(preg_replace('/\([^)]*\)/u', '', $raw));
+    }
+    $note = str_replace(['–', '—', '~'], '-', $note);
+    $note = preg_replace('/\s*(?:s\/d|sampai)\s*/iu', '-', $note);
+    $raw = str_replace(['–', '—', '~'], '-', $raw);
+    $raw = preg_replace('/\s*(?:s\/d|sampai)\s*/iu', '-', $raw);
+
+    $units = 'ml|g|gram|gr|kg|pcs|pc|butir|buah|sdm|sendok|lembar|potong|liter|L';
+    $num = '\d+(?:[.,]\d+)?';
+    $found = null;
+
+    if (preg_match('/^\s*(?P<q>' . $num . ')\s*(?:-\s*(?P<max>' . $num . '))?\s*(?P<u>' . $units . ')\s+(?P<n>.+?)\s*$/iu', $raw, $m)) {
+        $found = ['name' => $m['n'], 'qty' => $m['q'], 'max' => $m['max'] ?? '', 'unit' => $m['u']];
+    } elseif (preg_match('/^\s*(?P<n>.+?)\s*:\s*(?P<q>' . $num . ')\s*(?:-\s*(?P<max>' . $num . '))?\s*(?P<u>' . $units . ')\s*$/iu', $raw, $m)) {
+        $found = ['name' => $m['n'], 'qty' => $m['q'], 'max' => $m['max'] ?? '', 'unit' => $m['u']];
+    } elseif (preg_match('/(?P<q>' . $num . ')\s*-\s*(?P<max>' . $num . ')\s*(?P<u>' . $units . ')/iu', $note, $m)) {
+        // "Es batu secukupnya (sekitar 150–180 g)"
+        $name = trim(preg_replace('/\s*(sekitar|secukupnya)\s*/iu', ' ', $raw));
+        $found = ['name' => $name, 'qty' => $m['q'], 'max' => $m['max'], 'unit' => $m['u']];
+        $note = 'secukupnya, sekitar';
+    }
+
+    if (!$found) return null;
+    $qty = (float) str_replace(',', '.', $found['qty']);
+    if ($qty <= 0) return null;
+    $max = $found['max'] !== '' ? (float) str_replace(',', '.', $found['max']) : $qty;
+
+    return [
+        'name' => trim(preg_replace('/\s+/u', ' ', $found['name'])),
+        'qty'  => $qty,
+        'min'  => $qty,
+        'max'  => $max,
+        'unit' => daqam_recipe_unit($found['unit']),
+        'note' => $note,
+        'raw'  => $original,
+    ];
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = $_POST['action'] ?? '';
@@ -59,6 +160,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         if (!$errors) redirect('/modules/daqam/menu.php');
     }
+    if ($action === 'pratinjau_resep') {
+        $previewMenuId = (int)($_POST['menu_id'] ?? 0);
+        $recipeText = (string)($_POST['recipe_text'] ?? '');
+        $lines = preg_split('/\R/u', $recipeText) ?: [];
+        foreach ($lines as $line) {
+            $p = daqam_recipe_parse_line($line);
+            if (!$p) {
+                if (trim($line) !== '') $errors[] = 'Baris tidak dikenali: ' . clean($line);
+                continue;
+            }
+            $p['ingredient'] = daqam_recipe_alias($p['name']);
+            // Espresso 30 ml disimpan sebagai kopi bubuk 18 g (bahan yang benar-benar dipotong).
+            if ($p['ingredient'] === 'Kopi Bubuk' && strtolower($p['unit']) === 'ml') {
+                $p['qty'] = 18; $p['unit'] = 'g'; // rentang asli (30–35 ml) tetap disimpan
+            }
+            $previewRows[] = $p;
+        }
+        if (!$previewRows) $errors[] = 'Tidak ada bahan yang bisa dibaca dari teks resep.';
+        if (!$previewMenuId) $errors[] = 'Pilih menu terlebih dahulu.';
+    }
+
+    if ($action === 'resep_lengkap') {
+        $previewMenuId = (int)($_POST['menu_id'] ?? 0);
+        $rowsPost = $_POST['rows'] ?? [];
+        if ($previewMenuId < 1 || !is_array($rowsPost) || !$rowsPost) {
+            $errors[] = 'Menu atau daftar bahan resep kosong.';
+        }
+        if (!$errors) {
+            try {
+                $pdo = db(); $pdo->beginTransaction();
+                run('DELETE FROM daqam_recipes WHERE menu_id=?', [$previewMenuId]);
+                foreach ($rowsPost as $row) {
+                    $name = clean($row['name'] ?? '');
+                    $qty = (float)($row['qty'] ?? 0);
+                    $unit = daqam_recipe_unit((string)($row['unit'] ?? 'pcs'));
+                    if ($name === '' || $qty <= 0) continue;
+
+                    $ing = row('SELECT id FROM daqam_ingredients WHERE LOWER(name)=LOWER(?) LIMIT 1', [$name]);
+                    if ($ing) {
+                        $gid = (int)$ing['id'];
+                    } else {
+                        if (daqam_recipe_kind_ready()) {
+                            run('INSERT INTO daqam_ingredients (name,kind,unit,stock,min_stock,last_price) VALUES (?,?,?,0,0,0)', [$name, 'bahan', $unit]);
+                        } else {
+                            run('INSERT INTO daqam_ingredients (name,unit,stock,min_stock,last_price) VALUES (?,?,0,0,0)', [$name, $unit]);
+                        }
+                        $gid = last_id();
+                    }
+
+                    $min = ($row['min_qty'] ?? '') !== '' ? (float)$row['min_qty'] : $qty;
+                    $max = ($row['max_qty'] ?? '') !== '' ? (float)$row['max_qty'] : $qty;
+                    $note = mb_substr(clean($row['note'] ?? ''), 0, 255);
+                    $rawText = mb_substr(clean($row['raw'] ?? ''), 0, 500);
+                    if (daqam_recipe_cols_ready()) {
+                        run('INSERT INTO daqam_recipes (menu_id,ingredient_id,quantity,min_qty,max_qty,note,raw_text) VALUES (?,?,?,?,?,?,?)',
+                            [$previewMenuId, $gid, $qty, $min, $max, $note, $rawText]);
+                    } else {
+                        run('INSERT INTO daqam_recipes (menu_id,ingredient_id,quantity) VALUES (?,?,?)', [$previewMenuId, $gid, $qty]);
+                    }
+                }
+                $pdo->commit();
+                activity('daqam', 'Simpan resep lengkap untuk menu #' . $previewMenuId);
+                flash_set('success', 'Resep lengkap tersimpan.');
+                redirect('/modules/daqam/menu.php#resep');
+            } catch (Throwable $e) {
+                if (isset($pdo) && $pdo->inTransaction()) $pdo->rollBack();
+                $errors[] = 'Gagal menyimpan resep: ' . $e->getMessage();
+                foreach ($rowsPost as $row) {
+                    $previewRows[] = [
+                        'ingredient' => clean($row['name'] ?? ''),
+                        'qty' => (float)($row['qty'] ?? 0),
+                        'unit' => daqam_recipe_unit((string)($row['unit'] ?? 'pcs')),
+                        'min' => (float)($row['min_qty'] ?? 0),
+                        'max' => (float)($row['max_qty'] ?? 0),
+                        'note' => clean($row['note'] ?? ''),
+                        'raw' => clean($row['raw'] ?? ''),
+                    ];
+                }
+            }
+        }
+    }
+
     if ($action === 'resep') {
         $mid=(int)($_POST['menu_id']??0); $gid=(int)($_POST['ingredient_id']??0); $qty=(float)($_POST['quantity']??0);
         if ($mid && $gid && $qty>0) {
@@ -144,19 +327,70 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 
 <div class="tab-pane fade" id="resep">
 <div class="row g-3">
-    <div class="col-lg-5"><div class="card content-card"><div class="card-header">Tambah / Ubah Resep</div><div class="card-body">
-        <form method="post"><?php csrf_field(); ?><input type="hidden" name="action" value="resep">
-            <div class="mb-2"><label class="form-label small fw-semibold">Menu</label><select name="menu_id" class="form-select form-select-sm"><?php foreach ($menu as $m): ?><option value="<?= $m['id'] ?>"><?= e($m['name']) ?></option><?php endforeach; ?></select></div>
-            <div class="mb-2"><label class="form-label small fw-semibold">Bahan Baku</label><select name="ingredient_id" class="form-select form-select-sm"><?php foreach ($bahan as $b): ?><option value="<?= $b['id'] ?>"><?= e($b['name'].' ('.$b['unit'].')') ?></option><?php endforeach; ?></select></div>
-            <div class="mb-3"><label class="form-label small fw-semibold">Jumlah per Porsi</label><input type="number" step="0.01" name="quantity" class="form-control form-control-sm" value="1" required></div>
-            <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--daqam)">Simpan Resep</button>
-        </form>
-    </div></div></div>
-    <div class="col-lg-7"><div class="card content-card"><div class="card-header">Daftar Resep</div><div class="table-responsive"><table class="table table-sm mb-0">
-        <thead class="table-light"><tr><th>Menu</th><th>Bahan</th><th class="text-end">Jumlah / Porsi</th></tr></thead>
-        <tbody><?php if (!$resep): ?><tr><td colspan="3" class="empty-state">Belum ada resep.</td></tr><?php endif; ?>
-        <?php foreach ($resep as $r): ?><tr><td class="small"><?= e($r['menu_name']) ?></td><td class="small"><?= e($r['bahan_name']) ?></td><td class="text-end small"><?= angka($r['quantity']).' '.e($r['unit']) ?></td></tr><?php endforeach; ?></tbody>
-    </table></div></div></div>
+    <div class="col-lg-5">
+        <div class="card content-card"><div class="card-header">Tambah / Ubah Satu Bahan</div><div class="card-body">
+            <form method="post"><?php csrf_field(); ?><input type="hidden" name="action" value="resep">
+                <div class="mb-2"><label class="form-label small fw-semibold">Menu</label><select name="menu_id" class="form-select form-select-sm"><?php foreach ($menu as $m): ?><option value="<?= $m['id'] ?>"><?= e($m['name']) ?></option><?php endforeach; ?></select></div>
+                <div class="mb-2"><label class="form-label small fw-semibold">Bahan Baku</label><select name="ingredient_id" class="form-select form-select-sm"><?php foreach ($bahan as $b): ?><option value="<?= $b['id'] ?>"><?= e($b['name'].' ('.$b['unit'].')') ?></option><?php endforeach; ?></select></div>
+                <div class="mb-3"><label class="form-label small fw-semibold">Jumlah per Porsi</label><input type="number" step="0.01" name="quantity" class="form-control form-control-sm" value="1" required></div>
+                <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--daqam)">Simpan Resep</button>
+            </form>
+        </div></div>
+
+        <div class="card content-card mt-3"><div class="card-header">Tempel Resep Lengkap</div><div class="card-body">
+            <form method="post"><?php csrf_field(); ?><input type="hidden" name="action" value="pratinjau_resep">
+                <div class="mb-2"><label class="form-label small fw-semibold">Menu</label><select name="menu_id" class="form-select form-select-sm"><?php foreach ($menu as $m): ?><option value="<?= $m['id'] ?>" <?= $previewMenuId === (int)$m['id'] ? 'selected' : '' ?>><?= e($m['name']) ?></option><?php endforeach; ?></select></div>
+                <div class="mb-3"><label class="form-label small fw-semibold">Teks Resep (satu bahan per baris)</label>
+                    <textarea name="recipe_text" class="form-control form-control-sm" rows="7" placeholder="30–35 ml espresso&#10;120 ml susu cair full cream dingin&#10;25–30 ml sirup gula aren cair&#10;Es batu secukupnya (sekitar 150–180 g)"><?= e($recipeText) ?></textarea>
+                </div>
+                <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--daqam)"><i class="bi bi-eye"></i> Pratinjau Resep</button>
+            </form>
+        </div></div>
+    </div>
+
+    <div class="col-lg-7">
+        <?php if ($previewRows): ?>
+        <div class="card content-card mb-3 border-primary"><div class="card-header">Pratinjau Resep — periksa lalu simpan</div><div class="card-body">
+            <form method="post"><?php csrf_field(); ?><input type="hidden" name="action" value="resep_lengkap"><input type="hidden" name="menu_id" value="<?= $previewMenuId ?>">
+                <div class="table-responsive"><table class="table table-sm mb-3">
+                    <thead class="table-light"><tr><th>Bahan</th><th>Qty</th><th>Satuan</th><th>Rentang</th><th>Catatan</th></tr></thead>
+                    <tbody><?php foreach ($previewRows as $i => $p): ?>
+                        <tr>
+                            <td>
+                                <input name="rows[<?= $i ?>][name]" class="form-control form-control-sm" value="<?= e($p['ingredient']) ?>">
+                                <input type="hidden" name="rows[<?= $i ?>][min_qty]" value="<?= $p['min'] ?>">
+                                <input type="hidden" name="rows[<?= $i ?>][max_qty]" value="<?= $p['max'] ?>">
+                                <input type="hidden" name="rows[<?= $i ?>][note]" value="<?= e($p['note']) ?>">
+                                <input type="hidden" name="rows[<?= $i ?>][raw]" value="<?= e($p['raw']) ?>">
+                            </td>
+                            <td><input type="number" step="0.01" name="rows[<?= $i ?>][qty]" class="form-control form-control-sm" value="<?= $p['qty'] ?>" style="width:80px"></td>
+                            <td><input name="rows[<?= $i ?>][unit]" class="form-control form-control-sm" value="<?= e($p['unit']) ?>" style="width:75px"></td>
+                            <td class="small text-muted"><?= angka($p['min']) ?>–<?= angka($p['max']) ?></td>
+                            <td class="small text-muted"><?= e($p['note'] ?: '-') ?></td>
+                        </tr>
+                    <?php endforeach; ?></tbody>
+                </table></div>
+                <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--daqam)"><i class="bi bi-check2-circle"></i> Simpan Resep Lengkap</button>
+            </form>
+        </div></div>
+        <?php endif; ?>
+
+        <div class="card content-card"><div class="card-header">Daftar Resep</div><div class="table-responsive"><table class="table table-sm mb-0">
+            <thead class="table-light"><tr><th>Menu</th><th>Bahan</th><th class="text-end">Jumlah / Porsi</th><th>Rentang</th><th>Catatan</th></tr></thead>
+            <tbody>
+                <?php if (!$resep): ?><tr><td colspan="5" class="empty-state">Belum ada resep.</td></tr><?php endif; ?>
+                <?php foreach ($resep as $r): ?>
+                    <tr>
+                        <td class="small"><?= e($r['menu_name']) ?></td>
+                        <td class="small"><?= e($r['bahan_name']) ?></td>
+                        <td class="text-end small"><?= angka($r['quantity']) . ' ' . e($r['unit']) ?></td>
+                        <td class="small text-muted"><?php if (!empty($r['min_qty'])): ?><?= angka($r['min_qty']) ?>–<?= angka($r['max_qty']) ?><?php else: ?>-<?php endif; ?></td>
+                        <td class="small text-muted"><?= e($r['note'] ?? '-') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table></div></div>
+    </div>
 </div>
 </div>
 </div>

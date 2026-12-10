@@ -361,6 +361,10 @@ CREATE TABLE `daqam_recipes` (
     `menu_id` INT NOT NULL,
     `ingredient_id` INT NOT NULL,
     `quantity` DECIMAL(10,2) NOT NULL DEFAULT 0,
+    `min_qty` DECIMAL(10,2) NULL,
+    `max_qty` DECIMAL(10,2) NULL,
+    `note` VARCHAR(255) NULL,
+    `raw_text` VARCHAR(500) NULL,
     FOREIGN KEY (`menu_id`) REFERENCES `daqam_menu`(`id`) ON DELETE CASCADE,
     FOREIGN KEY (`ingredient_id`) REFERENCES `daqam_ingredients`(`id`) ON DELETE CASCADE,
     UNIQUE KEY `uniq_resep` (`menu_id`,`ingredient_id`)
