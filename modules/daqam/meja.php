@@ -39,9 +39,12 @@ if (!empty($meja)) {
     .qr-card .meja-no { font-family:Georgia,serif; font-size:1.6rem; font-weight:700; color:#4A2C19; }
     .qr-card .meja-note { font-size:.72rem; color:#8A7B6D; }
     @media print {
-        .portal-header, .app-sidebar, .dq-brandbar, .no-print { display:none !important; }
+        /* style.css menyembunyikan semua elemen saat print; tampilkan lagi area QR */
+        .qr-area, .qr-area * { visibility: visible !important; }
+        .qr-area { position: static !important; width: 100% !important; }
+        .portal-header, .app-sidebar, .dq-brandbar, .no-print, .portal-footer, .skip-link { display:none !important; }
         .app-main { width:100% !important; padding:0 !important; }
-        .qr-card { break-inside:avoid; }
+        .qr-card { break-inside:avoid; page-break-inside:avoid; }
     }
 </style>
 
@@ -63,7 +66,7 @@ if (!empty($meja)) {
 <?php if (!$meja): ?>
     <div class="card content-card"><div class="empty-state">Tabel meja belum ada. Jalankan migration <code>sql/update_daqam_meja_qr.sql</code> terlebih dahulu.</div></div>
 <?php else: ?>
-<div class="row g-3">
+<div class="row g-3 qr-area">
     <?php foreach ($meja as $m):
         $url = $baseUrl . '?meja=' . rawurlencode($m['code']) . '&t=' . rawurlencode($m['token']);
     ?>
