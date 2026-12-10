@@ -17,6 +17,16 @@ function daqam_next_queue(PDO $pdo): array
     return [$date, $next + $i + 1];
 }
 
+/** Kolom arsip nomor antrian sudah tersedia? */
+function daqam_queue_done_ready(): bool
+{
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try { $ready = (bool) row("SHOW COLUMNS FROM daqam_orders LIKE 'queue_done_no'"); }
+    catch (Throwable $e) { $ready = false; }
+    return $ready;
+}
+
 /** Ubah status pesanan meja (hanya diproses / siap). */
 function daqam_set_order_status(int $id, string $status): bool
 {
@@ -123,8 +133,17 @@ function daqam_pay_orders(array $orderIds, string $method, int $userId): array
         }
 
         foreach ($orders as $o) {
-            run('UPDATE daqam_orders SET status="selesai", payment_method=?, user_id=?, paid_at=NOW() WHERE id=?',
-                [$method, $userId, $o['id']]);
+            // Antrian dilepas: dipindah ke queue_done_no agar tidak muncul lagi
+            // di daftar meja/antrian aktif, tapi nomor lama tetap bisa diarsipkan.
+            if (daqam_queue_done_ready()) {
+                run('UPDATE daqam_orders
+                        SET status="selesai", payment_method=?, user_id=?, paid_at=NOW(),
+                            queue_done_no=queue_no, queue_no=NULL, queue_date=NULL
+                      WHERE id=?', [$method, $userId, $o['id']]);
+            } else {
+                run('UPDATE daqam_orders SET status="selesai", payment_method=?, user_id=?, paid_at=NOW() WHERE id=?',
+                    [$method, $userId, $o['id']]);
+            }
             $paid[] = $o;
             activity('daqam', 'Bayar pesanan meja ' . ($o['table_no'] ?: '-') . ' ' . $o['order_no'] . ' (' . rupiah($o['total_amount']) . ')');
         }

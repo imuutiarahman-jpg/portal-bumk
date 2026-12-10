@@ -46,8 +46,9 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
         <div class="col-lg-8">
             <div class="card content-card mb-3">
                 <div class="card-body text-center py-4">
-                    <div class="dq-kicker">Nomor Antrian Anda</div>
-                    <div class="dq-queue-no" id="queueNo"><?= str_pad((string)(int)$order['queue_no'], 2, '0', STR_PAD_LEFT) ?></div>
+                    <?php $isDone = in_array($order['status'], ['selesai', 'batal'], true); ?>
+                    <div class="dq-kicker" id="queueKicker"><?= $isDone ? 'Status Pesanan' : 'Nomor Antrian Anda' ?></div>
+                    <div class="dq-queue-no" id="queueNo"><?= $isDone ? '<i class="bi bi-check2-circle"></i>' : str_pad((string)(int)$order['queue_no'], 2, '0', STR_PAD_LEFT) ?></div>
                     <div class="small text-muted">Meja <?= e($order['table_code']) ?> · <?= e($order['order_no']) ?> · <?= e(tgl($order['order_date'], true)) ?></div>
 
                     <div class="dq-stepper mt-4" id="stepper">
@@ -99,7 +100,12 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (!d.ok) return;
-                document.getElementById('queueNo').textContent = String(d.queue_no).padStart(2, '0');
+                if (d.status === 'selesai' || d.status === 'batal') {
+                    document.getElementById('queueNo').innerHTML = '<i class="bi bi-check2-circle"></i>';
+                    document.getElementById('queueKicker').textContent = 'Status Pesanan';
+                } else {
+                    document.getElementById('queueNo').textContent = String(d.queue_no || 0).padStart(2, '0');
+                }
                 var idx = steps.indexOf(d.status);
                 document.querySelectorAll('#stepper .dq-step').forEach(function (el, i) {
                     el.classList.toggle('done', idx >= 0 && i <= idx);

@@ -382,6 +382,7 @@ CREATE TABLE `daqam_orders` (
     `status` ENUM('menunggu','diproses','siap','selesai','batal') NOT NULL DEFAULT 'selesai',
     `queue_no` INT NULL,
     `queue_date` DATE NULL,
+    `queue_done_no` INT NULL,
     `user_id` INT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `paid_at` DATETIME NULL,
