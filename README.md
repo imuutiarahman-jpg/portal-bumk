@@ -102,7 +102,10 @@ Portal Utama (landing: header 80px, hero 280px, 3 kartu unit, footer 70px)
 - KPI: pendapatan hari ini, jumlah order, best seller, rata-rata transaksi
 - Kasir POS grid menu (kopi, non-kopi, makanan berat, snack), meja/take-away, catatan, tunai/QRIS + cetak struk
 - Manajemen menu, status tersedia/habis, resep & bahan baku (stok otomatis berkurang saat order)
-- Laporan shift kasir (uang laci vs sistem vs QRIS) + export CSV
+- Laporan shift kasir (uang laci vs sistem vs QRIS) + export XLSX (CSV lama tetap didukung)
+- Stok Kitchen: `daqam_ingredients` membedakan `bahan`, `jadi`, dan `kemasan`; `opname_date` + tabel `daqam_stock_opnames` menyimpan riwayat hitung stok per tanggal
+- Barang jadi memakai resep 1:1 (1 porsi = 1 pcs) sehingga stok berkurang otomatis lewat kasir; order `take_away` memotong 1 box take away
+- Harga menu serta `min_stock`/`last_price` diisi manual lewat form Ubah Menu dan Koreksi Stok; migrasi `sql/update_daqam_stock_kitchen.sql` menerapkan data opname 09/12/2026
 
 ### Pimpinan
 - Dashboard omzet gabungan dengan filter periode (Bulan ini / 3 Bulan / Tahun ini / per tahun): omzet & laba (Qmas + SM), piutang Qmas + hutang supplier (Qmas & SM), komposisi pembayaran seluruh unit, kontribusi per unit, 10 transaksi terbaru, dan akses cepat ke unit & Kelola Akun

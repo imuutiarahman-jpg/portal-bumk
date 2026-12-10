@@ -39,7 +39,7 @@ if ($pdo) {
         'sm_categories', 'sm_products', 'sm_transactions', 'sm_transaction_items',
         'sm_purchases', 'sm_purchase_items', 'sm_catalog_summary',
         'daqam_categories', 'daqam_menu', 'daqam_ingredients', 'daqam_recipes',
-        'daqam_orders', 'daqam_order_items', 'daqam_shift_closings',
+        'daqam_orders', 'daqam_order_items', 'daqam_shift_closings', 'daqam_stock_opnames',
     ];
     foreach ($tables as $t) {
         $n = $pdo->prepare("SELECT COUNT(*) FROM information_schema.tables WHERE TABLE_SCHEMA=? AND TABLE_NAME=?");
@@ -53,6 +53,7 @@ if ($pdo) {
         'qmas_transaction_items' => ['unit_cost'],
         'sm_products' => ['cost'],
         'sm_transaction_items' => ['unit_cost'],
+        'daqam_ingredients' => ['kind', 'opname_date'],
     ];
     foreach ($cols as $table => $names) {
         foreach ($names as $col) {

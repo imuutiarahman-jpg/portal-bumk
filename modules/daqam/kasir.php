@@ -42,6 +42,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $items[] = ['menu'=>$m, 'qty'=>$qty, 'notes'=>mb_substr(clean($c['notes'] ?? ''), 0, 120), 'subtotal'=>(float)$m['price']*$qty];
     }
+    // Kemasan take-away: 1 box per order, ikut dipotong bersama bahan resep.
+    if ($type === 'take_away') {
+        try {
+            $box = row("SELECT id, name FROM daqam_ingredients WHERE LOWER(name)='box take away' LIMIT 1");
+            if ($box) {
+                $gid = (int)$box['id'];
+                if (!isset($need[$gid])) $need[$gid] = ['name' => $box['name'], 'qty' => 0.0];
+                $need[$gid]['qty'] += 1;
+            }
+        } catch (Throwable $e) { /* tabel belum siap bila migrasi belum dijalankan */ }
+    }
     if (!$items) $errors[] = 'Keranjang masih kosong.';
 
     if (!$errors) {
@@ -73,6 +84,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Stok bahan berubah saat transaksi. Silakan ulangi.');
                 }
             }
+            // Menu barang jadi otomatis "habis" bila stoknya sudah 0.
+            try {
+                foreach ($items as $it) {
+                    $menuId = (int)$it['menu']['id'];
+                    $js = row('SELECT MIN(i.stock) s FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id WHERE r.menu_id=? AND i.kind="jadi"', [$menuId]);
+                    if ($js && $js['s'] !== null && (float)$js['s'] <= 0) {
+                        run('UPDATE daqam_menu SET status="habis" WHERE id=?', [$menuId]);
+                    }
+                }
+            } catch (Throwable $e) { /* kolom kind belum ada bila migrasi belum dijalankan */ }
+
             $pdo->commit();
             activity('daqam', 'Order baru '.$no.' ('.rupiah($total).')');
             $receipt = ['no'=>$no,'type'=>$type,'table'=>$table,'method'=>$method,'total'=>$total,'time'=>date('d-m-Y H:i')];
@@ -86,6 +108,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 $menu = all('SELECT m.*, c.name category_name FROM daqam_menu m JOIN daqam_categories c ON c.id=m.category_id ORDER BY c.id, m.id');
+try {
+    $jadi = [];
+    foreach (all('SELECT r.menu_id, i.stock FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id WHERE i.kind="jadi"') as $x) {
+        $jadi[(int)$x['menu_id']] = (float)$x['stock'];
+    }
+    foreach ($menu as &$m) {
+        $mid = (int)$m['id'];
+        if (isset($jadi[$mid]) && $jadi[$mid] <= 0) $m['status'] = 'habis';
+    }
+    unset($m);
+} catch (Throwable $e) { /* kolom kind belum ada bila migrasi belum dijalankan */ }
 $cats = all('SELECT * FROM daqam_categories ORDER BY id');
 
 require_once __DIR__ . '/../../includes/header.php';

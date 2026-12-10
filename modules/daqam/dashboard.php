@@ -74,7 +74,7 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="col-lg-4">
         <div class="card content-card mb-3"><div class="card-header text-danger"><i class="bi bi-exclamation-triangle"></i> Bahan Baku Menipis</div><div class="list-group list-group-flush">
             <?php if (!$lowBahan): ?><div class="list-group-item small text-muted">Semua bahan aman.</div><?php endif; ?>
-            <?php foreach ($lowBahan as $b): ?><div class="list-group-item d-flex justify-content-between small"><span><?= e($b['name']) ?></span><span class="badge bg-danger"><?= angka($b['stock']).' '.e($b['unit']) ?></span></div><?php endforeach; ?>
+            <?php foreach ($lowBahan as $b): ?><div class="list-group-item d-flex justify-content-between small"><span><?= e($b['name']) ?><?php if (!empty($b['kind'])): ?> <span class="badge bg-light text-dark border"><?= e($b['kind']) ?></span><?php endif; ?></span><span class="badge bg-danger"><?= angka($b['stock']).' '.e($b['unit']) ?></span></div><?php endforeach; ?>
         </div></div>
         <div class="card content-card"><div class="card-header">Penjualan per Metode Bayar</div><div class="card-body">
             <?php $methods = all("SELECT payment_method, SUM(total_amount) total, COUNT(*) n FROM daqam_orders WHERE DATE(order_date)=CURDATE() GROUP BY payment_method");

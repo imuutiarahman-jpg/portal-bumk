@@ -334,11 +334,26 @@ CREATE TABLE `daqam_menu` (
 CREATE TABLE `daqam_ingredients` (
     `id` INT AUTO_INCREMENT PRIMARY KEY,
     `name` VARCHAR(120) NOT NULL,
+    `kind` ENUM('bahan','jadi','kemasan') NOT NULL DEFAULT 'bahan',
     `unit` VARCHAR(15) NOT NULL DEFAULT 'pcs',
     `stock` DECIMAL(10,2) NOT NULL DEFAULT 0,
     `min_stock` DECIMAL(10,2) NOT NULL DEFAULT 0,
     `last_price` DECIMAL(12,2) NOT NULL DEFAULT 0,
-    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `opname_date` DATE NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `daqam_stock_opnames` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `ingredient_id` INT NOT NULL,
+    `count_date` DATE NOT NULL,
+    `qty` DECIMAL(10,2) NOT NULL DEFAULT 0,
+    `user_id` INT NULL,
+    `notes` VARCHAR(255) NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE KEY `uniq_daqam_opname` (`ingredient_id`, `count_date`),
+    FOREIGN KEY (`ingredient_id`) REFERENCES `daqam_ingredients`(`id`) ON DELETE CASCADE,
+    FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `daqam_recipes` (
@@ -474,18 +489,36 @@ INSERT INTO `daqam_menu` (`id`,`category_id`,`name`,`sku`,`price`,`status`,`icon
 (3,1,'Americano','DQ-AM03',22000,'tersedia','☕'),
 (4,2,'Teh Tawar','DQ-TT04',8000,'tersedia','🍵'),
 (5,2,'Teh Manis','DQ-TM05',10000,'tersedia','🍵'),
-(6,3,'Nasi Goreng','DQ-NG06',28000,'tersedia','🍛'),
+(6,3,'Nasi Goreng','DQ-NG06',28000,'habis','🍛'),
 (7,3,'Ayam Geprek','DQ-AG07',32000,'habis','🍗'),
-(8,4,'Roti Bakar','DQ-RB08',16000,'tersedia','🍞');
+(8,4,'Roti Bakar','DQ-RB08',16000,'tersedia','🍞'),
+(9,4,'Pisang raja','DQ-PR09',0,'tersedia','🍌'),
+(10,4,'Goroho','DQ-GH10',0,'habis','🍠'),
+(11,4,'French fries','DQ-FF11',0,'tersedia','🍟'),
+(12,3,'Mie goreng','DQ-MG12',0,'tersedia','🍜'),
+(13,3,'Mie kuah','DQ-MK13',0,'tersedia','🍲'),
+(14,4,'Omlet','DQ-OM14',0,'tersedia','🍳');
 
-INSERT INTO `daqam_ingredients` (`id`,`name`,`unit`,`stock`,`min_stock`,`last_price`) VALUES
-(1,'Kopi Bubuk','gram',2000,500,120000),
-(2,'Gula Pasir','gram',5000,1000,15000),
-(3,'Susu Kental Manis','pcs',80,20,18000),
-(4,'Daun Teh','gram',800,200,60000),
-(5,'Beras','kg',30,10,12000),
-(6,'Ayam','kg',12,5,38000),
-(7,'Roti Tawar','pcs',40,10,12000);
+INSERT INTO `daqam_ingredients` (`id`,`name`,`kind`,`unit`,`stock`,`min_stock`,`last_price`,`opname_date`) VALUES
+(1,'Kopi Bubuk','bahan','gram',2000,500,120000,NULL),
+(2,'Gula Pasir','bahan','gram',5000,1000,15000,NULL),
+(3,'Susu Kental Manis','bahan','pcs',80,20,18000,NULL),
+(4,'Daun Teh','bahan','gram',800,200,60000,NULL),
+(5,'Beras','bahan','kg',20,10,12000,'2026-12-09'),
+(6,'Ayam','bahan','kg',0,5,38000,'2026-12-09'),
+(7,'Roti Tawar','bahan','pcs',40,10,12000,NULL),
+(8,'Telur','bahan','butir',30,0,0,'2026-12-09'),
+(9,'Minyak goreng','bahan','Liter',24,0,0,'2026-12-09'),
+(10,'Tepung terigu','bahan','kg',5,0,0,'2026-12-09'),
+(11,'Pisang raja','jadi','buah',12,0,0,'2026-12-09'),
+(12,'Goroho','jadi','buah',0,0,0,'2026-12-09'),
+(13,'French fries','jadi','pcs',7,0,0,'2026-12-09'),
+(14,'Mie goreng','jadi','pcs',40,0,0,'2026-12-09'),
+(15,'Mie kuah','jadi','pcs',111,0,0,'2026-12-09'),
+(16,'Omlet','jadi','pcs',80,0,0,'2026-12-09'),
+(17,'Box take away','kemasan','pcs',50,0,0,'2026-12-09'),
+(18,'Plastik nasi','kemasan','lembar',230,0,0,'2026-12-09'),
+(19,'Mika kecil','kemasan','pcs',19,0,0,'2026-12-09');
 
 INSERT INTO `daqam_recipes` (`menu_id`,`ingredient_id`,`quantity`) VALUES
 (1,1,15),(1,2,10),(1,3,20),
@@ -494,7 +527,24 @@ INSERT INTO `daqam_recipes` (`menu_id`,`ingredient_id`,`quantity`) VALUES
 (4,4,5),(5,4,5),(5,2,10),
 (6,5,0.3),(6,6,0.25),
 (7,6,0.3),
-(8,7,2);
+(8,7,2),
+(9,11,1),(10,12,1),(11,13,1),(12,14,1),(13,15,1),(14,16,1);
+
+INSERT INTO `daqam_stock_opnames` (`ingredient_id`,`count_date`,`qty`,`user_id`,`notes`) VALUES
+(5,'2026-12-09',20,5,'Opname Stock Kitchen 09/12/2026'),
+(6,'2026-12-09',0,5,'Opname Stock Kitchen 09/12/2026'),
+(8,'2026-12-09',30,5,'Opname Stock Kitchen 09/12/2026'),
+(9,'2026-12-09',24,5,'Opname Stock Kitchen 09/12/2026'),
+(10,'2026-12-09',5,5,'Opname Stock Kitchen 09/12/2026'),
+(11,'2026-12-09',12,5,'Opname Stock Kitchen 09/12/2026'),
+(12,'2026-12-09',0,5,'Opname Stock Kitchen 09/12/2026'),
+(13,'2026-12-09',7,5,'Opname Stock Kitchen 09/12/2026'),
+(14,'2026-12-09',40,5,'Opname Stock Kitchen 09/12/2026'),
+(15,'2026-12-09',111,5,'Opname Stock Kitchen 09/12/2026'),
+(16,'2026-12-09',80,5,'Opname Stock Kitchen 09/12/2026'),
+(17,'2026-12-09',50,5,'Opname Stock Kitchen 09/12/2026'),
+(18,'2026-12-09',230,5,'Opname Stock Kitchen 09/12/2026'),
+(19,'2026-12-09',19,5,'Opname Stock Kitchen 09/12/2026');
 
 INSERT INTO `daqam_orders` (`id`,`order_no`,`order_date`,`order_type`,`table_no`,`notes`,`payment_method`,`total_amount`,`status`,`user_id`) VALUES
 (1,CONCAT('DQ-',DATE_FORMAT(CURDATE(),'%Y%m%d'),'-0001'),NOW(),'dine_in','T03','Less sugar','tunai',36000,'selesai',5),
