@@ -73,17 +73,6 @@ function daqam_parse_opname_line(string $line): ?array
     return null;
 }
 
-function daqam_kind_badge(?string $kind): string
-{
-    $map = [
-        'bahan'   => ['primary', 'Bahan'],
-        'jadi'    => ['success', 'Jadi'],
-        'kemasan' => ['info', 'Kemasan'],
-    ];
-    [$class, $label] = $map[$kind] ?? ['secondary', 'Bahan'];
-    return '<span class="badge bg-' . $class . '">' . $label . '</span>';
-}
-
 /* ---------- Aksi ---------- */
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -207,11 +196,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 /* ---------- Data tampilan ---------- */
-try {
-    $bahan = all('SELECT * FROM daqam_ingredients ORDER BY FIELD(kind,"bahan","jadi","kemasan"), name');
-} catch (Throwable $e) {
-    $bahan = all('SELECT * FROM daqam_ingredients ORDER BY name');
-}
+$bahan = all('SELECT * FROM daqam_ingredients ORDER BY id');
 $nilai = 0; $hitung = ['bahan' => 0, 'jadi' => 0, 'kemasan' => 0];
 foreach ($bahan as $b) {
     $nilai += (float)$b['stock'] * (float)$b['last_price'];
@@ -241,21 +226,20 @@ require_once __DIR__ . '/../../includes/header.php';
 
 <div class="row g-3">
     <div class="col-lg-8"><div class="card content-card">
-        <div class="card-header">Daftar Stok <span class="text-muted small">(klik Koreksi untuk mengubah stok/min/harga)</span></div>
+        <div class="card-header">Stok Kitchen <span class="text-muted small">— ✏️ koreksi stok/min/harga · ➕ belanja tambah stok</span></div>
         <div class="table-responsive"><table class="table table-sm table-hover mb-0 align-middle">
             <thead class="table-light"><tr>
-                <th>Item</th><th>Jenis</th><th class="text-end">Stok</th><th class="text-end">Min.</th>
-                <th class="text-end">Harga Terakhir</th><th>Tgl Opname</th><th>Belanja</th><th></th>
+                <th>Item</th><th class="text-end">Qty</th><th>Satuan</th><th>kind</th>
             </tr></thead>
             <tbody><?php foreach ($bahan as $b): ?><tr>
-                <td class="small fw-semibold"><?= e($b['name']) ?></td>
-                <td><?= daqam_kind_badge($b['kind'] ?? 'bahan') ?></td>
-                <td class="text-end"><span class="badge bg-<?= $b['stock'] <= $b['min_stock'] ? 'danger' : 'success' ?>"><?= angka($b['stock']) . ' ' . e($b['unit']) ?></span></td>
-                <td class="text-end small"><?= angka($b['min_stock']) ?></td>
-                <td class="text-end small"><?= rupiah($b['last_price']) ?></td>
-                <td class="small text-muted"><?= e(tgl($b['opname_date'] ?? null)) ?></td>
-                <td><form method="post" class="d-flex gap-1"><?php csrf_field(); ?><input type="hidden" name="action" value="belanja"><input type="hidden" name="id" value="<?= $b['id'] ?>"><input type="number" step="0.01" name="qty" placeholder="qty" class="form-control form-control-sm" style="width:65px" required><input type="number" name="price" placeholder="harga" class="form-control form-control-sm" style="width:85px" value="<?= $b['last_price'] ?>"><button class="btn btn-sm btn-outline-warning">Tambah</button></form></td>
-                <td><a class="btn btn-sm btn-outline-primary" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id']) ?>"><i class="bi bi-pencil-square"></i></a></td>
+                <td class="small fw-semibold">
+                    <?= e($b['name']) ?>
+                    <a class="btn btn-sm py-0 px-1 text-primary" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id']) ?>" title="Koreksi stok"><i class="bi bi-pencil-square"></i></a>
+                    <a class="btn btn-sm py-0 px-1 text-success" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id'] . '#belanja') ?>" title="Belanja / tambah stok"><i class="bi bi-plus-circle"></i></a>
+                </td>
+                <td class="text-end small"><?= angka($b['stock']) ?></td>
+                <td class="small"><?= e($b['unit']) ?></td>
+                <td class="small text-muted"><?= e($b['kind'] ?? 'bahan') ?></td>
             </tr><?php endforeach; ?></tbody>
         </table></div>
     </div></div>
@@ -281,6 +265,16 @@ require_once __DIR__ . '/../../includes/header.php';
                 <button class="btn btn-sm w-100 text-white fw-bold" style="background:var(--daqam)">Simpan Koreksi</button>
                 <a href="<?= base_url('/modules/daqam/bahanbaku.php') ?>" class="btn btn-sm btn-outline-secondary w-100 mt-2">Batal</a>
             </form>
+
+            <hr>
+            <div id="belanja">
+                <div class="small fw-bold mb-2"><i class="bi bi-cart-plus"></i> Belanja / Tambah Stok</div>
+                <form method="post" class="row g-2"><?php csrf_field(); ?><input type="hidden" name="action" value="belanja"><input type="hidden" name="id" value="<?= $koreksi['id'] ?>">
+                    <div class="col-6"><input type="number" step="0.01" name="qty" placeholder="Jumlah" class="form-control form-control-sm" required></div>
+                    <div class="col-6"><input type="number" name="price" placeholder="Harga" class="form-control form-control-sm" value="<?= $koreksi['last_price'] ?>"></div>
+                    <div class="col-12"><button class="btn btn-sm btn-outline-warning w-100">Tambah Stok</button></div>
+                </form>
+            </div>
         </div></div>
         <?php endif; ?>
 
