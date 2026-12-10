@@ -13,9 +13,25 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 try { $meja = all('SELECT code, token FROM daqam_tables ORDER BY code'); }
 catch (Throwable $e) { $meja = []; }
 
-$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+// Deteksi skema: dukung X-Forwarded-Proto saat situs di balik proxy/CDN.
+$scheme = 'http';
+if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
+    $scheme = 'https';
+} elseif (!empty($_SERVER['HTTP_X_FORWARDED_PROTO'])) {
+    $forwarded = strtolower(trim(explode(',', (string) $_SERVER['HTTP_X_FORWARDED_PROTO'])[0]));
+    $scheme = $forwarded === 'https' ? 'https' : 'http';
+}
 $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+$hostOnly = strtolower(preg_replace('/:\d+$/', '', $host));
+$isLocal = in_array($hostOnly, ['localhost', '127.0.0.1', '::1'], true);
 $baseUrl = $scheme . '://' . $host . base_url('/modules/daqam/pesan.php');
+$qrNote = $isLocal
+    ? 'Mode <b>lokal</b>: buka QR dari HP dalam satu jaringan. Ganti <code>localhost</code> dengan alamat IP komputer yang menjalankan XAMPP.'
+    : 'Mode <b>online</b>: pastikan domain dan sertifikat HTTPS bisa dibuka dari HP. Gunakan tombol <b>Uji Buka</b> untuk memeriksa sebelum dicetak.';
+$testUrl = $baseUrl;
+if (!empty($meja)) {
+    $testUrl .= '?meja=' . rawurlencode($meja[0]['code']) . '&t=' . rawurlencode($meja[0]['token']);
+}
 ?>
 <style>
     .qr-card { text-align:center; border:2px dashed #C9A87A; border-radius:16px; padding:1.25rem; background:#FFFCF7; }
@@ -37,8 +53,11 @@ $baseUrl = $scheme . '://' . $host . base_url('/modules/daqam/pesan.php');
     <button class="btn btn-sm text-white fw-bold" style="background:var(--daqam)" onclick="window.print()"><i class="bi bi-printer"></i> Cetak QR</button>
 </div>
 
-<div class="alert alert-info small no-print">
-    Alamat QR: <b><?= e($baseUrl) ?></b> — jika dibuka dari HP, ganti <code>localhost</code> dengan alamat IP komputer yang menjalankan XAMPP.
+<div class="alert alert-info small no-print d-flex justify-content-between align-items-center gap-3 flex-wrap">
+    <div>Alamat QR: <b><?= e($baseUrl) ?></b><br><?= $qrNote ?></div>
+    <?php if (!empty($meja)): ?>
+        <a class="btn btn-sm btn-outline-primary" href="<?= e($testUrl) ?>" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right"></i> Uji Buka</a>
+    <?php endif; ?>
 </div>
 
 <?php if (!$meja): ?>

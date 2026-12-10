@@ -256,6 +256,9 @@
 [data-unit="daqam"] .alert { border-radius: 12px; }
 [data-unit="daqam"] .alert-danger { background: #FBEDE8; border-color: #E9C4B6; color: #7A3323; }
 [data-unit="daqam"] .alert-success { background: #EDF4E6; border-color: #C9D9B8; color: #3F5A2A; }
+[data-unit="daqam"] .alert-info { background: #F3E7D8; border-color: #DCC4A6; color: #5A3A2A; }
+[data-theme="dark"] [data-unit="daqam"] .alert-info { background: #33251C; border-color: #5A3A2A; color: #F6EDE1; }
+[data-unit="daqam"] .alert code { color: #8A3A22; font-weight: 700; }
 
 /* ---------- Token warna kopi (menggantikan warna semantik Bootstrap) ---------- */
 [data-unit="daqam"] .dq-icon {
