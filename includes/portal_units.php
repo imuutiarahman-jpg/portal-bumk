@@ -24,6 +24,7 @@ $units = [
         'icon'  => 'bi-cup-hot-fill',
         'items' => ['Kasir POS Makanan & Minuman', 'Manajemen Menu & Bahan Baku', 'Laporan Shift Kasir'],
         'cta'   => 'Masuk Dashboard Daqam',
+        'site'  => '/modules/portal/daqam.php',
     ],
 ];
 

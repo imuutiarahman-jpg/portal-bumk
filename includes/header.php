@@ -2,6 +2,9 @@
 /** Header + sidebar global. Variabel: $title, $isPublic (bool), $activeUnit (string|null) */
 $isPublic   = $isPublic ?? false;
 $activeUnit = $activeUnit ?? null;
+$pageCss    = $pageCss ?? '';
+$pageJs     = $pageJs ?? '';
+$bodyClass  = $bodyClass ?? '';
 $user       = current_user();
 if ($user) require_password_change();
 $currentFile = basename($_SERVER['PHP_SELF']);
@@ -60,11 +63,13 @@ $unitMenus = [
     <link href="<?= base_url('/assets/vendor/bootstrap/bootstrap.min.css') ?>?v=1" rel="stylesheet" onerror="this.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'">
     <link href="<?= base_url('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') ?>?v=1" rel="stylesheet">
     <link href="<?= base_url('/assets/css/style.css') ?>?v=19" rel="stylesheet">
+    <?php if ($pageCss !== ''): ?><link href="<?= base_url($pageCss) ?>?v=1" rel="stylesheet"><?php endif; ?>
     <script src="<?= base_url('/assets/vendor/bootstrap/bootstrap.bundle.min.js') ?>?v=2"></script>
     <script>window.bootstrap || document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');</script>
     <script src="<?= base_url('/assets/vendor/chartjs/chart.umd.min.js') ?>?v=1"></script>
+    <?php if ($pageJs !== ''): ?><script src="<?= base_url($pageJs) ?>?v=1" defer></script><?php endif; ?>
 </head>
-<body class="<?= $isPublic ? 'public-page' : 'app-page' ?>" data-unit="<?= e($pageUnit) ?>">
+<body class="<?= $isPublic ? 'public-page' : 'app-page' ?><?= $bodyClass !== '' ? ' ' . e($bodyClass) : '' ?>" data-unit="<?= e($pageUnit) ?>">
 <a class="skip-link" href="#mainContent">Lewati ke konten utama</a>
 
 <header class="portal-header<?= $isPublic ? ' public-header' : '' ?>">
@@ -83,6 +88,7 @@ $unitMenus = [
                 <div class="public-nav-desktop d-flex align-items-center gap-2">
                     <a class="public-nav-link <?= $currentFile === 'index.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/index.php') ?>" <?= $currentFile === 'index.php' ? 'aria-current="page"' : '' ?>>Beranda</a>
                     <a class="public-nav-link <?= $currentFile === 'unit.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/unit.php') ?>" <?= $currentFile === 'unit.php' ? 'aria-current="page"' : '' ?>>Unit Usaha</a>
+                    <a class="public-nav-link <?= $currentFile === 'daqam.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/daqam.php') ?>" <?= $currentFile === 'daqam.php' ? 'aria-current="page"' : '' ?>><i class="bi bi-cup-hot me-1"></i> Daqam Caffe</a>
                     <a class="public-nav-link <?= $currentFile === 'panduan.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/panduan.php') ?>" <?= $currentFile === 'panduan.php' ? 'aria-current="page"' : '' ?>>Panduan</a>
                     <?php if ($user): ?>
                         <a class="btn btn-sm btn-brand" href="<?= base_url(dashboard_path()) ?>"><i class="bi bi-speedometer2"></i> Dashboard Saya</a>
@@ -115,6 +121,7 @@ $unitMenus = [
     <div class="public-menu-head">MENU PORTAL</div>
     <a class="public-menu-link <?= $currentFile === 'index.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/index.php') ?>" <?= $currentFile === 'index.php' ? 'aria-current="page"' : '' ?>><i class="bi bi-house-door"></i> Beranda</a>
     <a class="public-menu-link <?= $currentFile === 'unit.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/unit.php') ?>" <?= $currentFile === 'unit.php' ? 'aria-current="page"' : '' ?>><i class="bi bi-grid-1x2"></i> Unit Usaha</a>
+    <a class="public-menu-link <?= $currentFile === 'daqam.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/daqam.php') ?>" <?= $currentFile === 'daqam.php' ? 'aria-current="page"' : '' ?>><i class="bi bi-cup-hot"></i> Daqam Caffe</a>
     <a class="public-menu-link <?= $currentFile === 'panduan.php' ? 'active' : '' ?>" href="<?= base_url('/modules/portal/panduan.php') ?>" <?= $currentFile === 'panduan.php' ? 'aria-current="page"' : '' ?>><i class="bi bi-question-circle"></i> Panduan</a>
     <div class="public-menu-divider"></div>
     <?php if ($user): ?>

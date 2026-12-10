@@ -36,6 +36,11 @@ require_once __DIR__ . '/../../includes/header.php';
                     <a href="<?= e($linkFor($u['code'])) ?>" class="btn btn-unit btn-brand text-white">
                         <?= e($u['cta']) ?> <i class="bi bi-arrow-right" aria-hidden="true"></i>
                     </a>
+                    <?php if (!empty($u['site'])): ?>
+                        <a href="<?= e(base_url($u['site'])) ?>" class="btn btn-unit btn-outline-secondary mt-2">
+                            <i class="bi bi-cup-hot" aria-hidden="true"></i> Kunjungi Daqam Caffe
+                        </a>
+                    <?php endif; ?>
                 </div>
             </article>
             <?php endforeach; ?>
