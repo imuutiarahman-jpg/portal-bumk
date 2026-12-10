@@ -63,7 +63,10 @@ $unitMenus = [
     <link href="<?= base_url('/assets/vendor/bootstrap/bootstrap.min.css') ?>?v=1" rel="stylesheet" onerror="this.href='https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css'">
     <link href="<?= base_url('/assets/vendor/bootstrap-icons/bootstrap-icons.min.css') ?>?v=1" rel="stylesheet">
     <link href="<?= base_url('/assets/css/style.css') ?>?v=19" rel="stylesheet">
-    <?php if ($pageCss !== ''): ?><link href="<?= base_url($pageCss) ?>?v=1" rel="stylesheet"><?php endif; ?>
+    <?php if ($pageCss !== ''):
+        $cssPath = dirname(__DIR__) . $pageCss;
+        $cssVer  = is_file($cssPath) ? (int) filemtime($cssPath) : 1;
+    ?><link href="<?= base_url($pageCss) ?>?v=<?= $cssVer ?>" rel="stylesheet"><?php endif; ?>
     <script src="<?= base_url('/assets/vendor/bootstrap/bootstrap.bundle.min.js') ?>?v=2"></script>
     <script>window.bootstrap || document.write('<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"><\/script>');</script>
     <script src="<?= base_url('/assets/vendor/chartjs/chart.umd.min.js') ?>?v=1"></script>
@@ -80,7 +83,13 @@ $unitMenus = [
         <a href="<?= base_url('/modules/portal/index.php') ?>" class="d-flex align-items-center gap-2 text-decoration-none text-dark" aria-label="Portal BUMK UMGO – beranda">
             <img src="<?= base_url('/logo/images.png') ?>" alt="Lambang UMGO" class="header-logo umgo">
             <span class="logo-crop"><img src="<?= base_url('/logo/logobumk.jpeg') ?>" alt="Logo BUMK UMGO" class="header-logo bumk"></span>
-            <span class="portal-title ms-1 d-none d-lg-block">Portal Sistem Informasi Unit Usaha BUMK UMGO<small>Terintegrasi · Qmas · SM Corner · Daqam</small></span>
+            <span class="portal-title ms-1 d-none d-lg-block">
+                <?php if ($pageUnit === 'daqam' && !$isPublic): ?>
+                    Daqam Caffe<small>Kopi spesialti kampus · BUMK UMGO</small>
+                <?php else: ?>
+                    Portal Sistem Informasi Unit Usaha BUMK UMGO<small>Terintegrasi · Qmas · SM Corner · Daqam</small>
+                <?php endif; ?>
+            </span>
         </a>
         <nav class="header-nav d-flex align-items-center gap-2" aria-label="Navigasi utama">
             <button type="button" class="btn btn-sm btn-outline-secondary theme-toggle" id="themeToggle" aria-label="Ganti mode tampilan" title="Ganti mode gelap/terang"><i class="bi bi-moon-stars"></i></button>
