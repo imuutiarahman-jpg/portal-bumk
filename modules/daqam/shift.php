@@ -28,6 +28,7 @@ $sums = row('SELECT COALESCE(SUM(CASE WHEN payment_method="tunai" THEN total_amo
 $closings = all('SELECT s.*, u.full_name FROM daqam_shift_closings s LEFT JOIN users u ON u.id=s.user_id ORDER BY s.closed_at DESC LIMIT 20');
 
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">

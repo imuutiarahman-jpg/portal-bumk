@@ -83,6 +83,7 @@ try {
 } catch (Throwable $e) { /* kolom kind belum ada bila migrasi belum dijalankan */ }
 
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -102,7 +103,7 @@ require_once __DIR__ . '/../../includes/header.php';
             <tbody><?php foreach ($menu as $m): ?>
                 <?php $mid = (int)$m['id']; ?>
                 <tr>
-                <td class="small fw-semibold"><?= e($m['icon'].' '.$m['name']) ?></td><td class="small"><?= e($m['category_name']) ?></td><td class="small"><?= e($m['sku']) ?></td>
+                <td class="small fw-semibold"><img src="<?= daqam_menu_photo((int)$m['id']) ?>" alt="" class="dq-menu-thumb"><?= e($m['name']) ?></td><td class="small"><?= e($m['category_name']) ?></td><td class="small"><?= e($m['sku']) ?></td>
                 <td class="text-end small"><?= rupiah($m['price']) ?></td>
                 <td class="text-end small"><?= isset($jadiStock[$mid]) ? angka($jadiStock[$mid]['stock']) . ' ' . e($jadiStock[$mid]['unit']) : '<span class="text-muted">-</span>' ?></td>
                 <td><span class="badge bg-<?= $m['status']==='tersedia'?'success':'danger' ?>"><?= e(ucfirst($m['status'])) ?></span></td>

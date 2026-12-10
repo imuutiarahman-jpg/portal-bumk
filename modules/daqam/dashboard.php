@@ -22,7 +22,13 @@ $pay = all("SELECT payment_method metode, SUM(total_amount) total FROM daqam_ord
 $payLabels = []; $payData = [];
 foreach ($pay as $p) { $payLabels[] = strtoupper($p['metode']); $payData[] = (float) $p['total']; }
 
+$featured = [];
+try {
+    $featured = all("SELECT id, name, price, icon FROM daqam_menu WHERE status='tersedia' ORDER BY id LIMIT 4");
+} catch (Throwable $e) { $featured = []; }
+
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
 <section class="dq-hero dq-hero-compact mb-4" aria-label="Sambutan Daqam Caffe">
@@ -31,7 +37,7 @@ require_once __DIR__ . '/../../includes/header.php';
     </div>
     <div class="dq-hero-inner">
         <span class="dq-kicker"><i class="bi bi-cup-hot-fill"></i> Kopi spesialti kampus UMGO</span>
-        <h1>Kopi lokal, cerita lokal.</h1>
+        <div class="dq-display">Kopi lokal, cerita lokal.</div>
         <p>Biji kopi Nusantara pilihan, diseduh oleh barista yang paham karakter setiap biji. Kelola seluruh operasional kafe dari satu tempat.</p>
         <div class="dq-hero-stats" aria-label="Keunggulan Daqam Caffe">
             <div class="dq-hero-stat"><b>4</b><span>Asal biji premium</span></div>
@@ -56,6 +62,31 @@ require_once __DIR__ . '/../../includes/header.php';
     <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">MENU PALING LARIS</span><span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-star-fill"></i></span></div><div class="kpi-value fs-6 mt-3"><?= e($best['name'] ?? '-') ?></div><div class="kpi-foot"><?= angka($best['qty'] ?? 0) ?> porsi terjual</div></div></div>
     <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">RATA-RATA TRANSAKSI</span><span class="kpi-icon bg-info-subtle text-info"><i class="bi bi-graph-up"></i></span></div><div class="kpi-value"><?= rupiah($avg) ?></div><?php if ($lowBahan): ?><div class="kpi-trend danger"><i class="bi bi-exclamation-triangle"></i> <?= count($lowBahan) ?> bahan menipis</div><?php else: ?><div class="kpi-trend"><i class="bi bi-check-circle"></i> Bahan baku aman</div><?php endif; ?></div></div>
 </div>
+
+<?php if ($featured): ?>
+<div class="mb-4">
+    <div class="d-flex justify-content-between align-items-end mb-3">
+        <div>
+            <div class="section-eyebrow">Signature picks</div>
+            <h2 class="section-title h4 mb-0">Menu Andalan Daqam</h2>
+        </div>
+        <a href="<?= base_url('/modules/daqam/menu.php') ?>" class="small">Kelola menu →</a>
+    </div>
+    <div class="row g-3">
+        <?php foreach ($featured as $f): ?>
+        <div class="col-6 col-lg-3">
+            <div class="card content-card h-100 overflow-hidden">
+                <img src="<?= daqam_menu_photo((int)$f['id']) ?>" alt="<?= e($f['name']) ?>" class="w-100" style="height:110px;object-fit:cover">
+                <div class="card-body p-3">
+                    <div class="small fw-bold"><?= e($f['icon'].' '.$f['name']) ?></div>
+                    <div class="small" style="color:var(--dq-terracotta);font-weight:800"><?= (float)$f['price'] > 0 ? rupiah($f['price']) : 'Menyesuaikan' ?></div>
+                </div>
+            </div>
+        </div>
+        <?php endforeach; ?>
+    </div>
+</div>
+<?php endif; ?>
 
 <div class="row g-3 mb-4">
     <div class="col-lg-8">

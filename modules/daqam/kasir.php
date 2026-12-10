@@ -123,6 +123,7 @@ try {
 $cats = all('SELECT * FROM daqam_categories ORDER BY id');
 
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">
@@ -152,7 +153,7 @@ require_once __DIR__ . '/../../includes/header.php';
                 <div class="row g-2"><?php foreach ($items as $m): ?>
                     <div class="col-6 col-md-4">
                         <div class="pos-product h-100 add-menu <?= $m['status']==='habis'?'opacity-50':'' ?>" data-id="<?= $m['id'] ?>" data-name="<?= e($m['name']) ?>" data-price="<?= (float)$m['price'] ?>" data-status="<?= $m['status'] ?>">
-                            <div class="text-center fs-2"><?= e($m['icon']) ?></div>
+                            <img src="<?= daqam_menu_photo((int)$m['id']) ?>" alt="<?= e($m['name']) ?>" class="dq-pos-photo" loading="lazy">
                             <div class="pos-name"><?= e($m['name']) ?></div>
                             <div class="pos-price"><?= rupiah($m['price']) ?></div>
                             <div class="small text-muted"><?= $m['status']==='tersedia'?'Tersedia':'Habis' ?></div>

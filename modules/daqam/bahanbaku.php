@@ -209,6 +209,7 @@ $koreksiId = (int)($_GET['koreksi'] ?? 0);
 $koreksi = $koreksiId ? row('SELECT * FROM daqam_ingredients WHERE id=?', [$koreksiId]) : null;
 
 require_once __DIR__ . '/../../includes/header.php';
+require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
 <div class="d-flex justify-content-between align-items-center mb-4">

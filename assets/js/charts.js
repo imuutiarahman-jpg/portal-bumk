@@ -1,7 +1,13 @@
 /* Portal BUMK UMGO – chart helper (Chart.js lokal) */
 (function () {
     var PALETTE = ['#0E9F90', '#5BC8B6', '#0A8276', '#7FD8C8', '#128C7E', '#A7E8DC'];
-    function colorAt(i) { return PALETTE[i % PALETTE.length]; }
+    function colorAt(i) {
+        if (i === 0 && document.body) {
+            var accent = getComputedStyle(document.body).getPropertyValue('--accent').trim();
+            if (accent) return accent;
+        }
+        return PALETTE[i % PALETTE.length];
+    }
     function parse(el, key, fallback) {
         try { return JSON.parse(el.dataset[key]); } catch (e) { return fallback; }
     }
