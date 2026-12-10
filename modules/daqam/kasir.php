@@ -141,6 +141,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+$tableSummary = daqam_table_summary();
+
 $menu = all('SELECT m.*, c.name category_name FROM daqam_menu m JOIN daqam_categories c ON c.id=m.category_id ORDER BY c.id, m.id');
 try {
     $jadi = [];
@@ -164,6 +166,28 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 </div>
 
 <?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
+
+<div class="card content-card mb-4"><div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-list-check"></i> Daftar Meja yang Memesan <span class="dq-badge dq-badge-brown d-none" id="mejaCount">0</span></span>
+    <span class="small text-muted">Klik <b>Lihat</b> untuk membuka pesanan meja</span>
+</div><div class="card-body p-0">
+    <div class="table-responsive"><table class="table table-sm mb-0 align-middle">
+        <thead class="table-light"><tr><th>Meja</th><th>Antrian</th><th class="text-end">Pesanan</th><th>Status</th><th class="text-end">Total</th><th></th></tr></thead>
+        <tbody id="mejaRows">
+            <?php if (!$tableSummary): ?><tr><td colspan="6" class="empty-state">Belum ada meja yang memesan.</td></tr><?php endif; ?>
+            <?php foreach ($tableSummary as $s): ?>
+            <tr>
+                <td class="small fw-bold">Meja <?= e($s['table_no'] ?: '-') ?></td>
+                <td class="small"><?= str_pad((string)(int)$s['q_min'], 2, '0', STR_PAD_LEFT) ?><?= (int)$s['q_max'] > (int)$s['q_min'] ? '–' . str_pad((string)(int)$s['q_max'], 2, '0', STR_PAD_LEFT) : '' ?></td>
+                <td class="text-end small"><?= (int)$s['n_order'] ?></td>
+                <td class="small text-muted"><?= e(str_replace(',', ', ', (string)$s['statuses'])) ?></td>
+                <td class="text-end small fw-bold"><?= rupiah($s['total']) ?></td>
+                <td><button type="button" class="btn btn-sm btn-outline-primary btn-lihat-meja" data-meja="<?= e($s['table_no']) ?>">Lihat</button></td>
+            </tr>
+            <?php endforeach; ?>
+        </tbody>
+    </table></div>
+</div></div>
 
 <form id="statusForm" method="post" class="d-none"><?php csrf_field(); ?><input type="hidden" name="action" value="status_meja"><input type="hidden" name="meja" id="statusMeja" value=""><input type="hidden" name="order_id" id="statusOrder" value=""><input type="hidden" name="new_status" id="statusNew" value=""></form>
 
@@ -326,6 +350,50 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 
     function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
 
+    document.getElementById('mejaRows').addEventListener('click', function (e) {
+        var b = e.target.closest('.btn-lihat-meja');
+        if (!b) return;
+        var input = document.querySelector('input[name="meja"]');
+        if (input) { input.value = b.dataset.meja; input.closest('form').submit(); }
+    });
+
+    function renderMeja(orders) {
+        var groups = {};
+        orders.forEach(function (o) {
+            var k = o.table_no || '-';
+            if (!groups[k]) groups[k] = { code: k, n: 0, total: 0, qmin: 9999, qmax: 0, statuses: {} };
+            var g = groups[k];
+            g.n++;
+            g.total += Number(o.total_amount || 0);
+            g.qmin = Math.min(g.qmin, Number(o.queue_no || 0));
+            g.qmax = Math.max(g.qmax, Number(o.queue_no || 0));
+            g.statuses[o.status] = true;
+        });
+        var list = Object.keys(groups).map(function (k) { return groups[k]; });
+        list.sort(function (a, b) { return a.qmin - b.qmin || a.code.localeCompare(b.code); });
+
+        var badge = document.getElementById('mejaCount');
+        if (list.length) { badge.textContent = list.length; badge.classList.remove('d-none'); }
+        else badge.classList.add('d-none');
+
+        var body = document.getElementById('mejaRows');
+        if (!list.length) {
+            body.innerHTML = '<tr><td colspan="6" class="empty-state">Belum ada meja yang memesan.</td></tr>';
+            return;
+        }
+        var labelMap = { menunggu: 'Menunggu', diproses: 'Diproses', siap: 'Siap' };
+        body.innerHTML = list.map(function (g) {
+            var q = String(g.qmin).padStart(2, '0') + (g.qmax > g.qmin ? '–' + String(g.qmax).padStart(2, '0') : '');
+            var st = Object.keys(g.statuses).map(function (s) { return labelMap[s] || s; }).join(', ');
+            return '<tr><td class="small fw-bold">Meja ' + escapeHtml(g.code) + '</td>'
+                + '<td class="small">' + q + '</td>'
+                + '<td class="text-end small">' + g.n + '</td>'
+                + '<td class="small text-muted">' + escapeHtml(st) + '</td>'
+                + '<td class="text-end small fw-bold">Rp ' + g.total.toLocaleString('id-ID') + '</td>'
+                + '<td><button type="button" class="btn btn-sm btn-outline-primary btn-lihat-meja" data-meja="' + escapeHtml(g.code) + '">Lihat</button></td></tr>';
+        }).join('');
+    }
+
     function beep() {
         if (!document.getElementById('notifSound').checked) return;
         try {
@@ -365,6 +433,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             .then(function (r) { return r.json(); })
             .then(function (d) {
                 if (!d.ok || !d.orders) return;
+                renderMeja(d.orders);
                 var bell = document.getElementById('notifBell');
                 if (d.orders.length) { bell.textContent = d.orders.length; bell.classList.remove('d-none'); }
                 else bell.classList.add('d-none');

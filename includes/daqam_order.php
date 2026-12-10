@@ -26,6 +26,29 @@ function daqam_set_order_status(int $id, string $status): bool
     return run('UPDATE daqam_orders SET status=? WHERE id=?', [$status, $id]);
 }
 
+/** Ringkasan meja yang sedang punya pesanan aktif (untuk daftar di kasir). */
+function daqam_table_summary(): array
+{
+    try {
+        $rows = all("SELECT o.table_no,
+                            COUNT(*) n_order,
+                            SUM(o.total_amount) total,
+                            MIN(o.queue_no) q_min,
+                            MAX(o.queue_no) q_max,
+                            GROUP_CONCAT(DISTINCT o.status ORDER BY o.status) statuses
+                     FROM daqam_orders o
+                     WHERE o.status IN ('menunggu','diproses','siap')
+                     GROUP BY o.table_no
+                     ORDER BY MIN(o.queue_no), o.table_no");
+    } catch (Throwable $e) { return []; }
+    foreach ($rows as &$r) {
+        $r['n_order'] = (int)$r['n_order'];
+        $r['total'] = (float)$r['total'];
+    }
+    unset($r);
+    return $rows;
+}
+
 /** Pesanan belum dibayar untuk satu nomor meja, lengkap dengan itemnya. */
 function daqam_pending_orders(string $table): array
 {
