@@ -34,6 +34,8 @@ require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/daqam_brand.php';
 ?>
 
+<div id="statusToast" class="position-fixed top-0 end-0 p-3" style="z-index:1080;max-width:320px"></div>
+
 <div class="container-fluid px-4 py-4">
 <?php if (!$order): ?>
     <div class="card content-card"><div class="card-body text-center py-5">
@@ -66,8 +68,8 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                             <span class="dq-badge dq-badge-sage">Selesai — terima kasih!</span>
                         <?php else: ?>
                             <span class="dq-badge dq-badge-caramel" id="statusBadge"><?= e($steps[$order['status']] ?? $order['status']) ?></span>
-                            <div class="small text-muted mt-2">Status diperbarui otomatis. Mohon tunggu.</div>
                         <?php endif; ?>
+                        <div class="small text-muted mt-2"><i class="bi bi-arrow-repeat" id="refreshIcon"></i> Status diperbarui otomatis · <span id="lastUpdate">menunggu…</span></div>
                     </div>
                 </div>
             </div>
@@ -81,6 +83,9 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                             <span><?= rupiah($it['subtotal']) ?></span>
                         </div>
                     <?php endforeach; ?>
+                    <?php if (!empty($order['notes'])): ?>
+                        <div class="alert alert-info small mt-3 mb-0"><i class="bi bi-sticky"></i> <b>Catatan Anda:</b> <?= e($order['notes']) ?></div>
+                    <?php endif; ?>
                     <div class="d-flex justify-content-between fw-bold fs-5 mt-3"><span>TOTAL</span><span class="dq-amount-strong"><?= rupiah($order['total_amount']) ?></span></div>
                     <div class="small text-muted mt-3">Pembayaran dilakukan di kasir. Tunjukkan nomor antrian ini saat membayar.</div>
                     <a href="<?= base_url('/modules/daqam/pesan.php?meja=' . rawurlencode($order['table_code']) . '&t=' . rawurlencode($token)) ?>" class="btn btn-sm btn-outline-secondary mt-3"><i class="bi bi-plus-circle"></i> Pesan lagi</a>
@@ -93,13 +98,54 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 
 <script>
 (function () {
-    var orderNo = <?= json_encode($no) ?>, token = <?= json_encode($token) ?>;
+    var orderNo = <?= json_encode($no) ?>,
+        token = <?= json_encode($token) ?>,
+        lastStatus = <?= json_encode($order ? $order['status'] : '') ?>;
     var steps = ['menunggu','diproses','siap','selesai'];
+    var labelMap = {menunggu:'Menunggu',diproses:'Diproses',siap:'Siap',selesai:'Selesai',batal:'Dibatalkan'};
+
+    function beep() {
+        try {
+            var C = window.AudioContext || window.webkitAudioContext;
+            if (!C) return;
+            var ctx = new C(), o = ctx.createOscillator(), g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sine'; o.frequency.value = 740;
+            g.gain.setValueAtTime(0.001, ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.2);
+            o.start(); o.stop(ctx.currentTime + 0.22);
+            o.onended = function () { ctx.close(); };
+        } catch (e) {}
+    }
+
+    function toast(text) {
+        var box = document.getElementById('statusToast');
+        if (!box) return;
+        var el = document.createElement('div');
+        el.className = 'alert alert-info shadow-sm mb-0';
+        el.innerHTML = '<div class="d-flex justify-content-between gap-2"><div><b>Status pesanan</b><div class="small">' + text + '</div></div><button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>';
+        box.appendChild(el);
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 8000);
+    }
+
+    function setUpdating(on) {
+        var icon = document.getElementById('refreshIcon');
+        if (icon) icon.classList.toggle('dq-spin', !!on);
+        var lu = document.getElementById('lastUpdate');
+        if (lu && on) lu.textContent = 'memeriksa…';
+    }
+
     function refresh() {
+        setUpdating(true);
         fetch('<?= base_url('/modules/daqam/ajax_status.php') ?>?no=' + encodeURIComponent(orderNo) + '&t=' + encodeURIComponent(token), {cache: 'no-store'})
             .then(function (r) { return r.json(); })
             .then(function (d) {
-                if (!d.ok) return;
+                setUpdating(false);
+                var lu = document.getElementById('lastUpdate');
+                if (!d.ok) { if (lu) lu.textContent = 'gagal memuat, mencoba lagi'; return; }
+                if (lu) lu.textContent = 'pukul ' + new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
                 if (d.status === 'selesai' || d.status === 'batal') {
                     document.getElementById('queueNo').innerHTML = '<i class="bi bi-check2-circle"></i>';
                     document.getElementById('queueKicker').textContent = 'Status Pesanan';
@@ -114,17 +160,28 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 });
                 var badge = document.getElementById('statusBadge');
                 if (badge && d.status !== 'selesai' && d.status !== 'batal') {
-                    badge.textContent = {menunggu:'Menunggu',diproses:'Diproses',siap:'Siap'}[d.status] || d.status;
+                    badge.textContent = labelMap[d.status] || d.status;
+                }
+                if (d.status !== lastStatus) {
+                    if (lastStatus) { toast(labelMap[d.status] || d.status); beep(); }
+                    lastStatus = d.status;
                 }
                 if ((d.status === 'selesai' || d.status === 'batal') && !document.getElementById('statusText').dataset.final) {
                     document.getElementById('statusText').dataset.final = '1';
-                    location.reload();
+                    setTimeout(function () { location.reload(); }, 2500);
                 }
             })
-            .catch(function () {});
+            .catch(function () {
+                setUpdating(false);
+                var lu = document.getElementById('lastUpdate');
+                if (lu) lu.textContent = 'gagal terhubung';
+            });
     }
     refresh();
     setInterval(function () { if (document.visibilityState === 'visible') refresh(); }, 10000);
+    document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refresh();
+    });
 })();
 </script>
 

@@ -221,6 +221,9 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 </span>
                 <span class="small text-muted"><?= e(tgl($o['order_date'], true)) ?></span>
             </div>
+            <?php if (!empty($o['notes'])): ?>
+                <div class="small text-muted mb-2"><i class="bi bi-sticky"></i> <?= e($o['notes']) ?></div>
+            <?php endif; ?>
             <?php foreach ($o['items'] as $it): ?>
                 <div class="d-flex justify-content-between small">
                     <span><?= e($it['menu_name']) ?> × <?= (int)$it['qty'] ?><?= $it['notes'] ? ' (' . e($it['notes']) . ')' : '' ?></span>

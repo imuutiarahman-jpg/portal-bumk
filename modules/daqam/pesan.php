@@ -157,7 +157,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
         var total = 0, count = 0;
         if (!cart.length) box.innerHTML = '<div class="empty-state">Belum ada pesanan</div>';
         else box.innerHTML = cart.map(function (it, i) { total += it.price * it.qty; count += it.qty;
-            return '<div class="cart-row d-flex justify-content-between align-items-center"><div class="small"><b>'+it.name+'</b><br>'+money(it.price)+' × '+it.qty+'</div><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" data-act="minus" data-i="'+i+'">−</button><button type="button" class="btn btn-outline-secondary" data-act="plus" data-i="'+i+'">+</button><button type="button" class="btn btn-outline-danger" data-act="del" data-i="'+i+'">×</button></div></div>';
+            return '<div class="cart-row d-flex justify-content-between align-items-center"><div class="small"><b>'+it.name+'</b>'+(it.notes?'<br><em>'+it.notes+'</em>':'')+'<br>'+money(it.price)+' × '+it.qty+'</div><div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-secondary" data-act="minus" data-i="'+i+'">−</button><button type="button" class="btn btn-outline-secondary" data-act="plus" data-i="'+i+'">+</button><button type="button" class="btn btn-outline-danger" data-act="del" data-i="'+i+'">×</button></div></div>';
         }).join('');
         document.getElementById('cartTotal').textContent = money(total);
         document.getElementById('cartCount').textContent = count + ' item';
@@ -173,8 +173,10 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     }
     document.querySelectorAll('.add-menu').forEach(function (el) { el.addEventListener('click', function () {
         var id = +el.dataset.id;
-        var found = cart.find(function (x) { return x.id === id; });
-        if (found) found.qty++; else cart.push({id:id, name:el.dataset.name, price:+el.dataset.price, qty:1, notes:''});
+        var note = prompt('Catatan untuk ' + el.dataset.name + ' (opsional):', '') || '';
+        note = note.substring(0, 120);
+        var found = cart.find(function (x) { return x.id === id && x.notes === note; });
+        if (found) found.qty++; else cart.push({id:id, name:el.dataset.name, price:+el.dataset.price, qty:1, notes:note});
         render();
     }); });
     render();

@@ -423,6 +423,8 @@
 }
 .dq-step.done .dq-step-label { color: var(--dq-700); font-weight: 700; }
 .dq-step-label { font-size: .72rem; }
+.dq-spin { animation: dq-spin 1s linear infinite; display: inline-block; }
+@keyframes dq-spin { to { transform: rotate(360deg); } }
 .dq-queue-badge {
     background: var(--dq-950);
     color: #F7EFE3;
