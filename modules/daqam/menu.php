@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Menu & Resep – Daqam';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 $errors = [];
 
 $editId = (int)($_GET['edit'] ?? 0);

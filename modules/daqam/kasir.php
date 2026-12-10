@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Kasir POS – Daqam Caffe';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 $errors = [];
 $receipt = null;
 $receiptItems = [];

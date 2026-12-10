@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Laporan Shift Kasir – Daqam';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 
 $uid = current_user()['id'];
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {

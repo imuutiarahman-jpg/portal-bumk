@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Bahan Baku – Daqam';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 $errors = [];
 
 /* ---------- Kompatibilitas migrasi ---------- */

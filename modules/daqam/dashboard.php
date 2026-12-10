@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Dashboard Daqam Caffe';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 
 $revenue = val("SELECT COALESCE(SUM(total_amount),0) FROM daqam_orders WHERE DATE(order_date)=CURDATE() AND status='selesai'");
 $orders  = val("SELECT COUNT(*) FROM daqam_orders WHERE DATE(order_date)=CURDATE() AND status='selesai'");
@@ -23,6 +24,22 @@ foreach ($pay as $p) { $payLabels[] = strtoupper($p['metode']); $payData[] = (fl
 
 require_once __DIR__ . '/../../includes/header.php';
 ?>
+
+<section class="dq-hero dq-hero-compact mb-4" aria-label="Sambutan Daqam Caffe">
+    <div class="dq-hero-media" aria-hidden="true">
+        <img src="<?= base_url('/gambar/daqam/hero.jpg') ?>" alt="">
+    </div>
+    <div class="dq-hero-inner">
+        <span class="dq-kicker"><i class="bi bi-cup-hot-fill"></i> Kopi spesialti kampus UMGO</span>
+        <h1>Kopi lokal, cerita lokal.</h1>
+        <p>Biji kopi Nusantara pilihan, diseduh oleh barista yang paham karakter setiap biji. Kelola seluruh operasional kafe dari satu tempat.</p>
+        <div class="dq-hero-stats" aria-label="Keunggulan Daqam Caffe">
+            <div class="dq-hero-stat"><b>4</b><span>Asal biji premium</span></div>
+            <div class="dq-hero-stat"><b>4</b><span>Metode penyeduhan</span></div>
+            <div class="dq-hero-stat"><b>100%</b><span>Arabika Nusantara</span></div>
+        </div>
+    </div>
+</section>
 
 <div class="page-head">
     <div>

@@ -5,6 +5,7 @@ require_unit('daqam');
 
 $title = 'Laporan Penjualan – Daqam';
 $activeUnit = 'daqam';
+$pageCss = '/assets/css/daqam-cafe.css';
 
 $from = $_GET['from'] ?? date('Y-m-01');
 $to   = $_GET['to'] ?? date('Y-m-d');

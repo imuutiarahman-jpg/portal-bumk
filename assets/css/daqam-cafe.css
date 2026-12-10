@@ -1,9 +1,18 @@
 /* =========================================================
-   Daqam Caffe — Microsite tampilan publik
-   Palet bumi + tipografi serif. Scope: .daqam-site saja.
+   Daqam Caffe — Skin kopi spesialti untuk modul Daqam
+   Palet bumi + tipografi serif. Scope: [data-unit="daqam"] saja.
+   Dimuat dari semua halaman modules/daqam/*.php lewat $pageCss.
    ========================================================= */
 
-.daqam-site {
+[data-unit="daqam"] {
+    /* Warna unit Daqam diganti dari teal ke cokelat kopi */
+    --daqam: #6F4326;
+    --daqam-dark: #4A2C19;
+    --daqam-soft: #F3E7D8;
+    --accent: var(--daqam);
+    --accent-dark: var(--daqam-dark);
+    --accent-soft: var(--daqam-soft);
+
     --dq-950: #1F1410;
     --dq-900: #2A1B14;
     --dq-800: #3E2723;
@@ -20,7 +29,14 @@
     color: var(--dq-900);
 }
 
-[data-theme="dark"] .daqam-site {
+[data-theme="dark"] [data-unit="daqam"] {
+    --daqam: #D8A96B;
+    --daqam-dark: #B78B4F;
+    --daqam-soft: #33251C;
+    --accent: var(--daqam);
+    --accent-dark: var(--daqam-dark);
+    --accent-soft: var(--daqam-soft);
+
     --dq-950: #120C09;
     --dq-900: #F5EDE2;
     --dq-800: #E8DCCB;
@@ -33,17 +49,17 @@
     color: var(--dq-900);
 }
 
-.daqam-site h1,
-.daqam-site h2,
-.daqam-site h3,
-.daqam-site h4,
-.daqam-site .dq-display {
+[data-unit="daqam"] h1,
+[data-unit="daqam"] h2,
+[data-unit="daqam"] h3,
+[data-unit="daqam"] h4,
+[data-unit="daqam"] .dq-display {
     font-family: Georgia, "Times New Roman", "Segoe UI", serif;
     color: inherit;
     letter-spacing: -.02em;
 }
 
-.daqam-site section[id] { scroll-margin-top: 92px; }
+[data-unit="daqam"] section[id] { scroll-margin-top: 92px; }
 
 /* ---------- Sub-navigasi dalam halaman ---------- */
 .dq-subnav {
@@ -282,4 +298,64 @@
     .dq-subnav { top: 68px; }
     .dq-card { padding: 1.35rem; }
     .dq-menu-top { flex-direction: column; gap: .15rem; }
+}
+
+/* =========================================================
+   Skin pada halaman aplikasi modul Daqam
+   ========================================================= */
+[data-unit="daqam"].app-page {
+    background: #FBF7F1;
+}
+[data-theme="dark"] [data-unit="daqam"].app-page { background: var(--dq-paper); }
+
+[data-unit="daqam"] .section-title,
+[data-unit="daqam"] .chart-title { font-family: Georgia, "Times New Roman", serif; letter-spacing: -.01em; }
+
+[data-unit="daqam"] .content-card,
+[data-unit="daqam"] .kpi-card {
+    border: 1px solid var(--dq-line);
+    border-radius: 16px;
+}
+[data-theme="dark"] [data-unit="daqam"] .content-card,
+[data-theme="dark"] [data-unit="daqam"] .kpi-card { border-color: var(--dq-line); }
+
+[data-unit="daqam"] .card-header { border-bottom-color: var(--dq-line); }
+[data-unit="daqam"] .kpi-label {
+    color: var(--dq-muted);
+    letter-spacing: .1em;
+    font-size: .68rem;
+}
+[data-unit="daqam"] .table > thead > tr > th {
+    background: var(--dq-cream);
+    color: var(--dq-700);
+    font-size: .72rem;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+}
+[data-theme="dark"] [data-unit="daqam"] .table > thead > tr > th {
+    background: var(--dq-cream);
+    color: var(--dq-700);
+}
+[data-unit="daqam"] .section-eyebrow,
+[data-unit="daqam"] .page-sub { color: var(--dq-muted); }
+
+/* Hero ringkas di dashboard */
+[data-unit="daqam"] .dq-hero-compact { border-radius: 18px; }
+[data-unit="daqam"] .dq-hero-compact .dq-hero-inner { padding: 3.25rem 0 2.75rem; }
+[data-unit="daqam"] .dq-hero-compact h1 { font-size: clamp(2rem, 4vw, 3rem); max-width: 640px; }
+[data-unit="daqam"] .dq-hero-compact p { max-width: 620px; }
+[data-unit="daqam"] .dq-hero-compact .dq-hero-stats { margin-top: 2rem; gap: 2.5rem; }
+[data-unit="daqam"] .dq-hero-compact .dq-hero-stat b { font-size: 1.4rem; }
+
+[data-unit="daqam"] .dq-brand-strip {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 1rem; margin-bottom: 1.25rem;
+}
+[data-unit="daqam"] .dq-brand-strip .dq-kicker { margin-bottom: 0; }
+[data-unit="daqam"] .dq-brand-strip .btn { border-radius: 999px; font-weight: 700; }
+
+@media (max-width: 767.98px) {
+    [data-unit="daqam"] .dq-hero-compact .dq-hero-inner { padding: 2.5rem 0 2rem; }
+    [data-unit="daqam"] .dq-hero-compact h1 { font-size: 1.9rem; }
+    [data-unit="daqam"] .dq-hero-compact .dq-hero-stats { gap: 1.25rem; }
 }
