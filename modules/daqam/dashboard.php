@@ -10,9 +10,9 @@ $pageCss = '/assets/css/daqam-cafe.css';
 $revenue = val("SELECT COALESCE(SUM(total_amount),0) FROM daqam_orders WHERE DATE(order_date)=CURDATE() AND status='selesai'");
 $orders  = val("SELECT COUNT(*) FROM daqam_orders WHERE DATE(order_date)=CURDATE() AND status='selesai'");
 $avg     = $orders ? $revenue / $orders : 0;
-$best    = row('SELECT m.name, SUM(i.quantity) qty FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id GROUP BY m.id ORDER BY qty DESC LIMIT 1');
+$best    = row('SELECT m.name, SUM(i.quantity) qty FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id JOIN daqam_orders o ON o.id=i.order_id WHERE o.status="selesai" GROUP BY m.id ORDER BY qty DESC LIMIT 1');
 $lowBahan = all('SELECT * FROM daqam_ingredients WHERE stock <= min_stock ORDER BY stock ASC');
-$recent = all('SELECT * FROM daqam_orders ORDER BY order_date DESC LIMIT 8');
+$recent = all('SELECT * FROM daqam_orders WHERE status="selesai" ORDER BY order_date DESC LIMIT 8');
 
 $trend = all("SELECT DATE_FORMAT(order_date,'%Y-%m') periode, SUM(total_amount) omzet FROM daqam_orders
               WHERE order_date >= DATE_SUB(CURDATE(), INTERVAL 11 MONTH) AND status='selesai' GROUP BY periode ORDER BY periode");
@@ -125,7 +125,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             <?php foreach ($lowBahan as $b): ?><div class="list-group-item d-flex justify-content-between small"><span><?= e($b['name']) ?><?php if (!empty($b['kind'])): ?> <span class="dq-badge dq-badge-cream border"><?= e($b['kind']) ?></span><?php endif; ?></span><span class="dq-badge dq-badge-terracotta"><?= angka($b['stock']).' '.e($b['unit']) ?></span></div><?php endforeach; ?>
         </div></div>
         <div class="card content-card"><div class="card-header">Penjualan per Metode Bayar</div><div class="card-body">
-            <?php $methods = all("SELECT payment_method, SUM(total_amount) total, COUNT(*) n FROM daqam_orders WHERE DATE(order_date)=CURDATE() GROUP BY payment_method");
+            <?php $methods = all("SELECT payment_method, SUM(total_amount) total, COUNT(*) n FROM daqam_orders WHERE DATE(order_date)=CURDATE() AND status='selesai' GROUP BY payment_method");
             foreach ($methods as $m): $pct = $revenue>0 ? (float)$m['total']/$revenue*100 : 0; ?>
                 <div class="mb-3"><div class="d-flex justify-content-between small"><span><?= e(strtoupper($m['payment_method'])) ?></span><span><?= rupiah($m['total']) ?></span></div><div class="progress" style="height:8px"><div class="progress-bar" style="width:<?= $pct ?>%;background:var(--daqam)"></div></div></div>
             <?php endforeach; if (!$methods) echo '<span class="small text-muted">Belum ada data hari ini.</span>'; ?>

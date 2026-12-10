@@ -107,6 +107,7 @@ Portal Utama (landing: header 80px, hero 280px, 3 kartu unit, footer 70px)
 - Barang jadi memakai resep 1:1 (1 porsi = 1 pcs) sehingga stok berkurang otomatis lewat kasir; order `take_away` memotong 1 box take away
 - Harga menu serta `min_stock`/`last_price` diisi manual lewat form Ubah Menu dan Koreksi Stok; migrasi `sql/update_daqam_stock_kitchen.sql` menerapkan data opname 09/12/2026
 - **Tampilan kopi spesialti** diterapkan langsung ke seluruh halaman modul Daqam lewat `assets/css/daqam-cafe.css` (scope `[data-unit="daqam"]`): palet bumi, tipografi serif, hero bermerek di dashboard, dan foto kopi lokal di `gambar/daqam/`
+- **Pesan meja via QR**: `modules/daqam/meja.php` mencetak QR per meja (token unik), `modules/daqam/pesan.php` dipakai pelanggan untuk memesan tanpa login; kasir tinggal cari nomor meja di `kasir.php` lalu bayar — stok dipotong saat konfirmasi pembayaran. Migrasi: `sql/update_daqam_meja_qr.sql`, QR generator lokal: `assets/vendor/qrcode/qrcode.min.js`
 
 ### Pimpinan
 - Dashboard omzet gabungan dengan filter periode (Bulan ini / 3 Bulan / Tahun ini / per tahun): omzet & laba (Qmas + SM), piutang Qmas + hutang supplier (Qmas & SM), komposisi pembayaran seluruh unit, kontribusi per unit, 10 transaksi terbaru, dan akses cepat ke unit & Kelola Akun

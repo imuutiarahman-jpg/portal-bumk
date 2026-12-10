@@ -379,10 +379,18 @@ CREATE TABLE `daqam_orders` (
     `notes` VARCHAR(255) NULL,
     `payment_method` ENUM('tunai','qris') NOT NULL DEFAULT 'tunai',
     `total_amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
-    `status` ENUM('selesai','batal') NOT NULL DEFAULT 'selesai',
+    `status` ENUM('menunggu','selesai','batal') NOT NULL DEFAULT 'selesai',
     `user_id` INT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    `paid_at` DATETIME NULL,
     FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `daqam_tables` (
+    `id` INT AUTO_INCREMENT PRIMARY KEY,
+    `code` VARCHAR(10) NOT NULL UNIQUE,
+    `token` VARCHAR(40) NOT NULL,
+    `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE `daqam_order_items` (
@@ -486,6 +494,12 @@ INSERT INTO `sm_transaction_items` (`transaction_id`,`product_id`,`quantity`,`un
 -- DAQAM
 INSERT INTO `daqam_categories` (`id`,`name`) VALUES
 (1,'Kopi'),(2,'Non-Kopi'),(3,'Makanan Berat'),(4,'Snack');
+
+INSERT INTO `daqam_tables` (`code`,`token`) VALUES
+ ('T01','dqm7K3pX9a'), ('T02','dqm2R8vL4s'), ('T03','dqm9T5nQ1w'),
+ ('T04','dqm4B6hJ8c'), ('T05','dqm1M7dF3z'), ('T06','dqm6N2kP5y'),
+ ('T07','dqm8C4sV7e'), ('T08','dqm3H9wA2r'), ('T09','dqm5L1jU6t'),
+ ('T10','dqm0Q7xG4b');
 
 INSERT INTO `daqam_menu` (`id`,`category_id`,`name`,`sku`,`price`,`status`,`icon`) VALUES
 (1,1,'Kopi Susu','DQ-KS01',18000,'tersedia','☕'),

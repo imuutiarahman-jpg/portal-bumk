@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config/app.php';
+require_once __DIR__ . '/../../includes/daqam_order.php';
 require_login();
 require_unit('daqam');
 
@@ -9,9 +10,29 @@ $pageCss = '/assets/css/daqam-cafe.css';
 $errors = [];
 $receipt = null;
 $receiptItems = [];
+$mejaQuery = '';
+$pendingOrders = [];
+$paidMeja = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
+    $actionPost = $_POST['action'] ?? '';
+
+    if ($actionPost === 'cari_meja') {
+        $mejaQuery = strtoupper(mb_substr(clean($_POST['meja'] ?? ''), 0, 10));
+        $pendingOrders = daqam_pending_orders($mejaQuery);
+        if (!$pendingOrders) $errors[] = 'Tidak ada pesanan belum dibayar untuk meja ' . ($mejaQuery ?: '-') . '.';
+    }
+    if ($actionPost === 'bayar_meja') {
+        $res = daqam_pay_orders($_POST['order_ids'] ?? [], $_POST['method'] ?? 'tunai', (int) current_user()['id']);
+        if ($res['errors']) $errors = array_merge($errors, $res['errors']);
+        else {
+            $paidMeja = $res['paid'];
+            flash_set('success', count($paidMeja) . ' pesanan meja berhasil dibayar.');
+        }
+    }
+
+    if (!in_array($actionPost, ['cari_meja', 'bayar_meja'], true)) {
     $cart = json_decode((string)($_POST['cart_json'] ?? '[]'), true);
     if (!is_array($cart)) $cart = [];
     $type = $_POST['order_type'] ?? 'dine_in';
@@ -106,6 +127,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $errors[] = $stockError ?? 'Gagal menyimpan: '.$e->getMessage();
         }
     }
+    }
 }
 
 $menu = all('SELECT m.*, c.name category_name FROM daqam_menu m JOIN daqam_categories c ON c.id=m.category_id ORDER BY c.id, m.id');
@@ -131,6 +153,45 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 </div>
 
 <?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
+
+<div class="card content-card mb-4"><div class="card-header d-flex justify-content-between align-items-center">
+    <span><i class="bi bi-qr-code"></i> Pesanan dari Meja (QR)</span>
+    <a href="<?= base_url('/modules/daqam/meja.php') ?>" class="small">Kelola QR Meja →</a>
+</div><div class="card-body">
+    <form method="post" class="row g-2 align-items-end"><?php csrf_field(); ?><input type="hidden" name="action" value="cari_meja">
+        <div class="col-md-4"><label class="form-label small fw-semibold">Cari Nomor Meja</label><input name="meja" class="form-control form-control-sm" placeholder="mis. T03" value="<?= e($mejaQuery) ?>" required></div>
+        <div class="col-md-auto"><button class="btn btn-sm text-white fw-bold" style="background:var(--daqam)"><i class="bi bi-search"></i> Cari Pesanan</button></div>
+    </form>
+
+    <?php if ($paidMeja): ?>
+        <div class="alert alert-success small mt-3 mb-0">Pesanan meja berhasil dibayar: <?= e(implode(', ', array_column($paidMeja, 'order_no'))) ?></div>
+    <?php endif; ?>
+
+    <?php if ($pendingOrders): ?>
+    <form method="post" class="mt-3"><?php csrf_field(); ?><input type="hidden" name="action" value="bayar_meja">
+        <?php foreach ($pendingOrders as $o): ?>
+        <div class="border rounded p-3 mb-2">
+            <div class="d-flex justify-content-between mb-2">
+                <b class="small"><?= e($o['order_no']) ?></b>
+                <span class="small text-muted"><?= e(tgl($o['order_date'], true)) ?></span>
+            </div>
+            <?php foreach ($o['items'] as $it): ?>
+                <div class="d-flex justify-content-between small">
+                    <span><?= e($it['menu_name']) ?> × <?= (int)$it['qty'] ?><?= $it['notes'] ? ' (' . e($it['notes']) . ')' : '' ?></span>
+                    <span><?= rupiah($it['subtotal']) ?></span>
+                </div>
+            <?php endforeach; ?>
+            <div class="d-flex justify-content-between fw-bold mt-2 pt-2 border-top"><span>TOTAL</span><span class="dq-amount-strong"><?= rupiah($o['total_amount']) ?></span></div>
+            <label class="small mt-2"><input type="checkbox" name="order_ids[]" value="<?= (int)$o['id'] ?>" checked> Bayar pesanan ini</label>
+        </div>
+        <?php endforeach; ?>
+        <div class="row g-2 align-items-end">
+            <div class="col-md-3"><label class="form-label small fw-semibold">Metode Pembayaran</label><select name="method" class="form-select form-select-sm"><option value="tunai">Tunai</option><option value="qris">QRIS</option></select></div>
+            <div class="col-md-auto"><button class="btn btn-sm text-white fw-bold" style="background:var(--daqam)"><i class="bi bi-cash-coin"></i> Bayar Pesanan</button></div>
+        </div>
+    </form>
+    <?php endif; ?>
+</div></div>
 
 <?php if ($receipt): ?>
 <div class="card content-card mb-3 no-print"><div class="card-header d-flex justify-content-between"><span>Order Berhasil – <?= e($receipt['no']) ?></span><button class="btn btn-sm btn-primary" data-print><i class="bi bi-printer"></i> Cetak Struk</button></div></div>

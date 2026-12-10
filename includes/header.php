@@ -37,6 +37,7 @@ $unitMenus = [
         'kasir.php'      => 'Kasir POS',
         'menu.php'       => 'Menu & Resep',
         'bahanbaku.php'  => 'Bahan Baku',
+        'meja.php'       => 'QR Meja',
         'shift.php'      => 'Laporan Shift',
         'laporan.php'    => 'Laporan Penjualan',
     ],

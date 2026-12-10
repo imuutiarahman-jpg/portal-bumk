@@ -12,9 +12,9 @@ $to   = $_GET['to'] ?? date('Y-m-d');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
 if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
 
-$rows = all('SELECT * FROM daqam_orders WHERE DATE(order_date) BETWEEN ? AND ? ORDER BY order_date DESC',[$from,$to]);
+$rows = all('SELECT * FROM daqam_orders WHERE DATE(order_date) BETWEEN ? AND ? AND status="selesai" ORDER BY order_date DESC',[$from,$to]);
 $total=0; foreach($rows as $r) $total += (float)$r['total_amount'];
-$top = all('SELECT m.name, SUM(i.quantity) qty, SUM(i.subtotal) omzet FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id JOIN daqam_orders o ON o.id=i.order_id WHERE DATE(o.order_date) BETWEEN ? AND ? GROUP BY m.id ORDER BY qty DESC LIMIT 5',[$from,$to]);
+$top = all('SELECT m.name, SUM(i.quantity) qty, SUM(i.subtotal) omzet FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id JOIN daqam_orders o ON o.id=i.order_id WHERE DATE(o.order_date) BETWEEN ? AND ? AND o.status="selesai" GROUP BY m.id ORDER BY qty DESC LIMIT 5',[$from,$to]);
 $trendMap = [];
 foreach ($rows as $r) { $k = date('M Y', strtotime($r['order_date'])); $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount']; }
 $trendLabels = array_keys($trendMap); $trendData = array_values($trendMap);
