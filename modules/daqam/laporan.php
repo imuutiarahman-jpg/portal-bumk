@@ -91,7 +91,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     </div></div>
     <div class="col-lg-4"><div class="card content-card"><div class="card-header">Menu Terlaris</div><div class="list-group list-group-flush">
         <?php if (!$top): ?><div class="list-group-item small text-muted">Belum ada data.</div><?php endif; ?>
-        <?php foreach($top as $i=>$t): ?><div class="list-group-item d-flex justify-content-between small"><span><?= $i+1 ?>. <?= e($t['name']) ?></span><span class="badge bg-light text-dark"><?= angka($t['qty']) ?> porsi</span></div><?php endforeach; ?>
+        <?php foreach($top as $i=>$t): ?><div class="list-group-item d-flex justify-content-between small"><span><?= $i+1 ?>. <?= e($t['name']) ?></span><span class="dq-badge dq-badge-cream"><?= angka($t['qty']) ?> porsi</span></div><?php endforeach; ?>
     </div></div></div>
 </div>
 

@@ -165,11 +165,11 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     </div>
     <div class="col-lg-5">
         <div class="card content-card position-sticky" style="top:95px">
-            <div class="card-header d-flex justify-content-between"><span>Pesanan</span><span class="badge bg-warning text-dark" id="cartCount">0 item</span></div>
+            <div class="card-header d-flex justify-content-between"><span>Pesanan</span><span class="dq-badge dq-badge-caramel" id="cartCount">0 item</span></div>
             <div class="card-body">
                 <form method="post" id="posForm"><?php csrf_field(); ?><input type="hidden" name="cart_json" id="cartJson" value="[]">
                     <div id="cartItems" class="mb-3" style="min-height:140px"><div class="empty-state">Belum ada pesanan</div></div>
-                    <div class="d-flex justify-content-between fw-bold fs-5 mb-3"><span>Total</span><span id="cartTotal" class="text-warning"><?= rupiah(0) ?></span></div>
+                    <div class="d-flex justify-content-between fw-bold fs-5 mb-3"><span>Total</span><span id="cartTotal" class="dq-amount-strong"><?= rupiah(0) ?></span></div>
                     <div class="row g-2 mb-2">
                         <div class="col-6"><label class="form-label small fw-semibold">Tipe Pesanan</label><select name="order_type" id="orderType" class="form-select form-select-sm"><option value="dine_in">Dine In</option><option value="take_away">Take Away</option></select></div>
                         <div class="col-6"><label class="form-label small fw-semibold">No. Meja</label><input name="table_no" id="tableNo" class="form-control form-control-sm" placeholder="T03"></div>

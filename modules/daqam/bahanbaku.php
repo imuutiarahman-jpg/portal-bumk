@@ -218,9 +218,9 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
         <div class="text-muted small">Estimasi nilai stok: <b><?= rupiah($nilai) ?></b> · bahan baku, barang jadi, dan kemasan</div>
     </div>
     <div class="d-flex gap-2">
-        <span class="badge bg-primary"><?= $hitung['bahan'] ?> bahan</span>
-        <span class="badge bg-success"><?= $hitung['jadi'] ?> jadi</span>
-        <span class="badge bg-info text-dark"><?= $hitung['kemasan'] ?> kemasan</span>
+        <span class="dq-badge dq-badge-brown"><?= $hitung['bahan'] ?> bahan</span>
+        <span class="dq-badge dq-badge-sage"><?= $hitung['jadi'] ?> jadi</span>
+        <span class="dq-badge dq-badge-cream"><?= $hitung['kemasan'] ?> kemasan</span>
     </div>
 </div>
 
@@ -236,8 +236,8 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             <tbody><?php foreach ($bahan as $b): ?><tr>
                 <td class="small fw-semibold">
                     <?= e($b['name']) ?>
-                    <a class="btn btn-sm py-0 px-1 text-primary" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id']) ?>" title="Koreksi stok"><i class="bi bi-pencil-square"></i></a>
-                    <a class="btn btn-sm py-0 px-1 text-success" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id'] . '#belanja') ?>" title="Belanja / tambah stok"><i class="bi bi-plus-circle"></i></a>
+                    <a class="btn btn-sm py-0 px-1 dq-action-edit" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id']) ?>" title="Koreksi stok"><i class="bi bi-pencil-square"></i></a>
+                    <a class="btn btn-sm py-0 px-1 dq-action-buy" href="<?= base_url('/modules/daqam/bahanbaku.php?koreksi=' . $b['id'] . '#belanja') ?>" title="Belanja / tambah stok"><i class="bi bi-plus-circle"></i></a>
                 </td>
                 <td class="text-end small"><?= angka($b['stock']) ?></td>
                 <td class="small"><?= e($b['unit']) ?></td>

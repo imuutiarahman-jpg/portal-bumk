@@ -106,7 +106,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 <td class="small fw-semibold"><img src="<?= daqam_menu_photo((int)$m['id']) ?>" alt="" class="dq-menu-thumb"><?= e($m['name']) ?></td><td class="small"><?= e($m['category_name']) ?></td><td class="small"><?= e($m['sku']) ?></td>
                 <td class="text-end small"><?= rupiah($m['price']) ?></td>
                 <td class="text-end small"><?= isset($jadiStock[$mid]) ? angka($jadiStock[$mid]['stock']) . ' ' . e($jadiStock[$mid]['unit']) : '<span class="text-muted">-</span>' ?></td>
-                <td><span class="badge bg-<?= $m['status']==='tersedia'?'success':'danger' ?>"><?= e(ucfirst($m['status'])) ?></span></td>
+                <td><span class="dq-badge <?= $m['status']==='tersedia'?'dq-badge-sage':'dq-badge-terracotta' ?>"><?= e(ucfirst($m['status'])) ?></span></td>
                 <td><div class="d-flex gap-1 align-items-center">
                     <a class="btn btn-sm btn-outline-secondary" href="<?= base_url('/modules/daqam/menu.php?edit=' . $mid) ?>" title="Ubah data & harga"><i class="bi bi-pencil-square"></i></a>
                     <form method="post" class="d-flex gap-1"><?php csrf_field(); ?><input type="hidden" name="action" value="status"><input type="hidden" name="id" value="<?= $mid ?>"><select name="status" class="form-select form-select-sm" style="width:95px"><option value="tersedia" <?= $m['status']==='tersedia'?'selected':'' ?>>Tersedia</option><option value="habis" <?= $m['status']==='habis'?'selected':'' ?>>Habis</option></select><button class="btn btn-sm btn-outline-primary">Set</button></form>

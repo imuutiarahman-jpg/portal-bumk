@@ -65,7 +65,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                     <td class="small"><?= tgl($c['closed_at'],true) ?></td><td class="small"><?= e($c['full_name'] ?? '-') ?></td>
                     <td class="text-end small"><?= rupiah($c['cash_in_drawer']) ?></td><td class="text-end small"><?= rupiah($c['cash_system']) ?></td>
                     <td class="text-end small"><?= rupiah($c['qris_total']) ?></td>
-                    <td class="text-end small fw-bold <?= $c['difference']!=0?'text-danger':'text-success' ?>"><?= rupiah($c['difference']) ?></td>
+                    <td class="text-end small fw-bold <?= $c['difference']!=0?'dq-amount-bad':'dq-amount-good' ?>"><?= rupiah($c['difference']) ?></td>
                 </tr><?php endforeach; ?></tbody>
             </table></div>
         </div>

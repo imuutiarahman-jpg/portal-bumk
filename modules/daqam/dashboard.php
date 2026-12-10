@@ -57,10 +57,10 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 </div>
 
 <div class="row g-3 mb-4">
-    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">PENDAPATAN HARI INI</span><span class="kpi-icon bg-warning-subtle text-warning"><i class="bi bi-cash-coin"></i></span></div><div class="kpi-value" style="color:var(--daqam)"><?= rupiah($revenue) ?></div><div class="kpi-foot">Order selesai hari ini</div></div></div>
-    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">JUMLAH ORDER</span><span class="kpi-icon bg-primary-subtle text-primary"><i class="bi bi-receipt"></i></span></div><div class="kpi-value"><?= angka($orders) ?> <small class="fs-6 text-muted">order</small></div><div class="kpi-foot">Rata-rata <?= rupiah($avg) ?> / order</div></div></div>
-    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">MENU PALING LARIS</span><span class="kpi-icon bg-success-subtle text-success"><i class="bi bi-star-fill"></i></span></div><div class="kpi-value fs-6 mt-3"><?= e($best['name'] ?? '-') ?></div><div class="kpi-foot"><?= angka($best['qty'] ?? 0) ?> porsi terjual</div></div></div>
-    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">RATA-RATA TRANSAKSI</span><span class="kpi-icon bg-info-subtle text-info"><i class="bi bi-graph-up"></i></span></div><div class="kpi-value"><?= rupiah($avg) ?></div><?php if ($lowBahan): ?><div class="kpi-trend danger"><i class="bi bi-exclamation-triangle"></i> <?= count($lowBahan) ?> bahan menipis</div><?php else: ?><div class="kpi-trend"><i class="bi bi-check-circle"></i> Bahan baku aman</div><?php endif; ?></div></div>
+    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">PENDAPATAN HARI INI</span><span class="kpi-icon dq-icon gold"><i class="bi bi-cash-coin"></i></span></div><div class="kpi-value" style="color:var(--daqam)"><?= rupiah($revenue) ?></div><div class="kpi-foot">Order selesai hari ini</div></div></div>
+    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">JUMLAH ORDER</span><span class="kpi-icon dq-icon"><i class="bi bi-receipt"></i></span></div><div class="kpi-value"><?= angka($orders) ?> <small class="fs-6 text-muted">order</small></div><div class="kpi-foot">Rata-rata <?= rupiah($avg) ?> / order</div></div></div>
+    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">MENU PALING LARIS</span><span class="kpi-icon dq-icon sage"><i class="bi bi-star-fill"></i></span></div><div class="kpi-value fs-6 mt-3"><?= e($best['name'] ?? '-') ?></div><div class="kpi-foot"><?= angka($best['qty'] ?? 0) ?> porsi terjual</div></div></div>
+    <div class="col-md-3"><div class="card kpi-card p-3"><div class="d-flex justify-content-between"><span class="kpi-label">RATA-RATA TRANSAKSI</span><span class="kpi-icon dq-icon caramel"><i class="bi bi-graph-up"></i></span></div><div class="kpi-value"><?= rupiah($avg) ?></div><?php if ($lowBahan): ?><div class="kpi-trend danger"><i class="bi bi-exclamation-triangle"></i> <?= count($lowBahan) ?> bahan menipis</div><?php else: ?><div class="kpi-trend"><i class="bi bi-check-circle"></i> Bahan baku aman</div><?php endif; ?></div></div>
 </div>
 
 <?php if ($featured): ?>
@@ -113,16 +113,16 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 <?php foreach ($recent as $r): ?><tr>
                     <td class="small"><?= e($r['order_no']) ?></td><td class="small"><?= tgl($r['order_date'],true) ?></td>
                     <td class="small"><?= $r['order_type']==='dine_in'?'Dine In':'Take Away' ?></td><td class="small"><?= e($r['table_no'] ?: '-') ?></td>
-                    <td><span class="badge bg-<?= $r['payment_method']==='qris'?'primary':'light text-dark' ?>"><?= e(strtoupper($r['payment_method'])) ?></span></td>
+                    <td><span class="dq-badge <?= $r['payment_method']==='qris'?'dq-badge-caramel':'dq-badge-cream' ?>"><?= e(strtoupper($r['payment_method'])) ?></span></td>
                     <td class="text-end fw-semibold"><?= rupiah($r['total_amount']) ?></td>
                 </tr><?php endforeach; ?></tbody>
             </table></div>
         </div>
     </div>
     <div class="col-lg-4">
-        <div class="card content-card mb-3"><div class="card-header text-danger"><i class="bi bi-exclamation-triangle"></i> Bahan Baku Menipis</div><div class="list-group list-group-flush">
+        <div class="card content-card mb-3"><div class="card-header dq-amount-bad"><i class="bi bi-exclamation-triangle"></i> Bahan Baku Menipis</div><div class="list-group list-group-flush">
             <?php if (!$lowBahan): ?><div class="list-group-item small text-muted">Semua bahan aman.</div><?php endif; ?>
-            <?php foreach ($lowBahan as $b): ?><div class="list-group-item d-flex justify-content-between small"><span><?= e($b['name']) ?><?php if (!empty($b['kind'])): ?> <span class="badge bg-light text-dark border"><?= e($b['kind']) ?></span><?php endif; ?></span><span class="badge bg-danger"><?= angka($b['stock']).' '.e($b['unit']) ?></span></div><?php endforeach; ?>
+            <?php foreach ($lowBahan as $b): ?><div class="list-group-item d-flex justify-content-between small"><span><?= e($b['name']) ?><?php if (!empty($b['kind'])): ?> <span class="dq-badge dq-badge-cream border"><?= e($b['kind']) ?></span><?php endif; ?></span><span class="dq-badge dq-badge-terracotta"><?= angka($b['stock']).' '.e($b['unit']) ?></span></div><?php endforeach; ?>
         </div></div>
         <div class="card content-card"><div class="card-header">Penjualan per Metode Bayar</div><div class="card-body">
             <?php $methods = all("SELECT payment_method, SUM(total_amount) total, COUNT(*) n FROM daqam_orders WHERE DATE(order_date)=CURDATE() GROUP BY payment_method");

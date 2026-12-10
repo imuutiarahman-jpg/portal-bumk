@@ -22,7 +22,7 @@
     --dq-paper: #FFFCF7;
     --dq-terracotta: #B85C38;
     --dq-line: #E7DCCB;
-    --dq-muted: #8A7B6D;
+    --dq-muted: #6B5B4B;
 }
 
 [data-theme="dark"] [data-unit="daqam"] {
@@ -60,11 +60,15 @@
 [data-unit="daqam"] .section-eyebrow,
 [data-unit="daqam"] .page-sub,
 [data-unit="daqam"] .kpi-label,
-[data-unit="daqam"] .kpi-foot { color: #8A7B6D; }
+[data-unit="daqam"] .kpi-foot,
+[data-unit="daqam"] .text-muted,
+[data-unit="daqam"] .small.text-muted { color: var(--dq-muted) !important; }
 [data-theme="dark"] [data-unit="daqam"] .section-eyebrow,
 [data-theme="dark"] [data-unit="daqam"] .page-sub,
 [data-theme="dark"] [data-unit="daqam"] .kpi-label,
-[data-theme="dark"] [data-unit="daqam"] .kpi-foot { color: #B9A794; }
+[data-theme="dark"] [data-unit="daqam"] .kpi-foot,
+[data-theme="dark"] [data-unit="daqam"] .text-muted,
+[data-theme="dark"] [data-unit="daqam"] .small.text-muted { color: var(--dq-muted) !important; }
 
 /* ---------- Header & sidebar ---------- */
 [data-unit="daqam"] .portal-header {
@@ -208,8 +212,12 @@
 }
 [data-theme="dark"] [data-unit="daqam"] .btn-primary,
 [data-theme="dark"] [data-unit="daqam"] .btn-success { background: #C99A5B; border-color: #C99A5B; color: #1F1410; }
-[data-unit="daqam"] .btn-warning,
-[data-unit="daqam"] .btn-outline-warning { color: #8A5A3B; }
+[data-unit="daqam"] .btn-warning {
+    background: #A97442; border-color: #A97442; color: #fff;
+}
+[data-unit="daqam"] .btn-warning:hover { background: #8A5A3B; border-color: #8A5A3B; color: #fff; }
+[data-unit="daqam"] .btn-outline-warning { color: #8A5A3B; border-color: #C99A5B; }
+[data-theme="dark"] [data-unit="daqam"] .btn-warning { background: #C99A5B; border-color: #C99A5B; color: #1F1410; }
 [data-unit="daqam"] .btn-outline-secondary { border-color: var(--dq-line); }
 
 /* ---------- Tabel & form ---------- */
@@ -239,8 +247,8 @@
 }
 [data-unit="daqam"] .form-label { color: #6F4326; }
 [data-theme="dark"] [data-unit="daqam"] .form-label { color: #E5BE84; }
-[data-unit="daqam"] .nav-tabs .nav-link.active { color: #6F4326; border-color: #E7DCCB #E7DCCB #fff; font-weight: 750; }
-[data-theme="dark"] [data-unit="daqam"] .nav-tabs .nav-link.active { color: #E5BE84; border-color: #3A2D24 #3A2D24 #211913; }
+[data-unit="daqam"] .nav-tabs .nav-link.active { color: #6F4326; border-color: #E7DCCB #E7DCCB var(--dq-paper) !important; font-weight: 750; }
+[data-theme="dark"] [data-unit="daqam"] .nav-tabs .nav-link.active { color: #E5BE84; border-color: #3A2D24 #3A2D24 var(--dq-paper) !important; }
 
 /* ---------- Badge & alert ---------- */
 [data-unit="daqam"] .badge { border-radius: 999px; font-weight: 700; }
@@ -248,6 +256,58 @@
 [data-unit="daqam"] .alert { border-radius: 12px; }
 [data-unit="daqam"] .alert-danger { background: #FBEDE8; border-color: #E9C4B6; color: #7A3323; }
 [data-unit="daqam"] .alert-success { background: #EDF4E6; border-color: #C9D9B8; color: #3F5A2A; }
+
+/* ---------- Token warna kopi (menggantikan warna semantik Bootstrap) ---------- */
+[data-unit="daqam"] .dq-icon {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 42px; height: 42px; border-radius: 12px;
+    background: var(--dq-soft); color: var(--daqam); font-size: 18px;
+}
+[data-unit="daqam"] .dq-icon.gold    { color: #8A5A3B; }
+[data-unit="daqam"] .dq-icon.sage    { color: #4F6B3C; }
+[data-unit="daqam"] .dq-icon.caramel { color: #A97442; }
+[data-theme="dark"] [data-unit="daqam"] .dq-icon {
+    background: var(--dq-soft) !important; color: var(--daqam) !important;
+}
+[data-theme="dark"] [data-unit="daqam"] .dq-icon.gold    { color: #E5BE84 !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-icon.sage    { color: #8FB56B !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-icon.caramel { color: #D9A566 !important; }
+
+[data-unit="daqam"] .dq-badge {
+    display: inline-block; border-radius: 999px;
+    padding: .35em .65em; font-size: .75em; font-weight: 700; line-height: 1;
+}
+[data-unit="daqam"] .dq-badge-brown      { background: var(--daqam); color: #fff; }
+[data-unit="daqam"] .dq-badge-caramel    { background: #A97442; color: #fff; }
+[data-unit="daqam"] .dq-badge-sage       { background: #4F6B3C; color: #fff; }
+[data-unit="daqam"] .dq-badge-terracotta { background: #A34A2A; color: #fff; }
+[data-unit="daqam"] .dq-badge-cream      { background: #F3E7D8; color: #6F4326; }
+[data-theme="dark"] [data-unit="daqam"] .dq-badge-brown      { background: #C99A5B; color: #1F1410; }
+[data-theme="dark"] [data-unit="daqam"] .dq-badge-caramel    { background: #A97442; color: #fff; }
+[data-theme="dark"] [data-unit="daqam"] .dq-badge-sage       { background: #8FB56B; color: #1F1410; }
+[data-theme="dark"] [data-unit="daqam"] .dq-badge-terracotta { background: #E39B7D; color: #1F1410; }
+[data-theme="dark"] [data-unit="daqam"] .dq-badge-cream      { background: #33251C; color: #F6EDE1; }
+
+[data-unit="daqam"] .dq-amount-good,
+[data-unit="daqam"] .dq-amount-strong { color: #4F6B3C !important; }
+[data-unit="daqam"] .dq-amount-bad    { color: #A34A2A !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-amount-good,
+[data-theme="dark"] [data-unit="daqam"] .dq-amount-strong { color: #8FB56B !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-amount-bad { color: #E39B7D !important; }
+
+[data-unit="daqam"] .kpi-trend,
+[data-unit="daqam"] .kpi-trend.danger {
+    background: #F7E4DC; color: #8A3A22 !important;
+}
+[data-theme="dark"] [data-unit="daqam"] .kpi-trend,
+[data-theme="dark"] [data-unit="daqam"] .kpi-trend.danger {
+    background: #3A2118; color: #E39B7D !important;
+}
+
+[data-unit="daqam"] .dq-action-edit { color: var(--daqam) !important; }
+[data-unit="daqam"] .dq-action-buy  { color: #4F6B3C !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-action-edit { color: #E5BE84 !important; }
+[data-theme="dark"] [data-unit="daqam"] .dq-action-buy  { color: #8FB56B !important; }
 
 /* ---------- Kasir POS ---------- */
 [data-unit="daqam"] .pos-product {
