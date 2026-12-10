@@ -1,5 +1,30 @@
 <?php
-/** Helper pesan-meja Daqam: ambil pesanan meja & bayar (potong stok aman). */
+/** Helper pesan-meja Daqam: antrean, status, ambil pesanan & bayar (potong stok aman). */
+
+/** Nomor antrian harian berikutnya (unik per tanggal). */
+function daqam_next_queue(PDO $pdo): array
+{
+    $date = date('Y-m-d');
+    $next = 1;
+    for ($i = 0; $i < 20; $i++) {
+        $next = (int) $pdo->query(
+            "SELECT COALESCE(MAX(queue_no),0)+1 FROM daqam_orders WHERE queue_date=" . $pdo->quote($date)
+        )->fetchColumn();
+        $cek = $pdo->prepare('SELECT COUNT(*) FROM daqam_orders WHERE queue_date=? AND queue_no=?');
+        $cek->execute([$date, $next]);
+        if ((int) $cek->fetchColumn() === 0) return [$date, $next];
+    }
+    return [$date, $next + $i + 1];
+}
+
+/** Ubah status pesanan meja (hanya diproses / siap). */
+function daqam_set_order_status(int $id, string $status): bool
+{
+    if ($id < 1 || !in_array($status, ['diproses', 'siap'], true)) return false;
+    $cek = row("SELECT COUNT(*) n FROM daqam_orders WHERE id=? AND status IN ('menunggu','diproses','siap')", [$id]);
+    if (!$cek || (int)$cek['n'] < 1) return false;
+    return run('UPDATE daqam_orders SET status=? WHERE id=?', [$status, $id]);
+}
 
 /** Pesanan belum dibayar untuk satu nomor meja, lengkap dengan itemnya. */
 function daqam_pending_orders(string $table): array
@@ -10,10 +35,10 @@ function daqam_pending_orders(string $table): array
         $orders = all("SELECT o.*, t.code table_code
                        FROM daqam_orders o
                        LEFT JOIN daqam_tables t ON t.code=o.table_no
-                       WHERE o.table_no=? AND o.status='menunggu'
-                       ORDER BY o.order_date", [$table]);
+                       WHERE o.table_no=? AND o.status IN ('menunggu','diproses','siap')
+                       ORDER BY o.queue_no, o.id", [$table]);
     } catch (Throwable $e) {
-        try { $orders = all("SELECT * FROM daqam_orders WHERE table_no=? AND status='menunggu' ORDER BY order_date", [$table]); }
+        try { $orders = all("SELECT * FROM daqam_orders WHERE table_no=? AND status IN ('menunggu','diproses','siap') ORDER BY queue_no, id", [$table]); }
         catch (Throwable $e2) { return []; }
     }
     foreach ($orders as &$o) {
@@ -37,7 +62,7 @@ function daqam_pay_orders(array $orderIds, string $method, int $userId): array
     if (!$ids) return ['errors' => ['Tidak ada pesanan yang dibayar.'], 'paid' => []];
 
     $place = implode(',', array_fill(0, count($ids), '?'));
-    $orders = all("SELECT * FROM daqam_orders WHERE id IN ($place) AND status='menunggu' ORDER BY id", $ids);
+    $orders = all("SELECT * FROM daqam_orders WHERE id IN ($place) AND status IN ('menunggu','diproses','siap') ORDER BY queue_no, id", $ids);
     if (!$orders) return ['errors' => ['Pesanan tidak ditemukan atau sudah dibayar.'], 'paid' => []];
 
     $paid = [];

@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../../config/app.php';
 require_once __DIR__ . '/../../includes/daqam_skin.php';
+require_once __DIR__ . '/../../includes/daqam_order.php';
 
 $title = 'Pesan di Meja – Daqam Caffe';
 $isPublic = true;
@@ -43,18 +44,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         try {
             $pdo = db(); $pdo->beginTransaction();
             $no = transaction_no('DQ', 'daqam_orders', 'order_no');
+            [$queueDate, $queueNo] = daqam_next_queue($pdo);
             $total = 0; foreach ($items as $it) $total += $it['subtotal'];
-            run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,user_id,created_at)
-                 VALUES (?,NOW(),"dine_in",?,?,"tunai",?,"menunggu",NULL,NOW())',
-                [$no, $table['code'], mb_substr(clean($_POST['notes'] ?? ''), 0, 255), $total]);
+            run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,queue_no,queue_date,user_id,created_at)
+                 VALUES (?,NOW(),"dine_in",?,?,"tunai",?,"menunggu",?,?,NULL,NOW())',
+                [$no, $table['code'], mb_substr(clean($_POST['notes'] ?? ''), 0, 255), $total, $queueNo, $queueDate]);
             $orderId = last_id();
             foreach ($items as $it) {
                 run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)',
                     [$orderId, $it['id'], $it['qty'], $it['price'], $it['notes'], $it['subtotal']]);
             }
             $pdo->commit();
-            activity('daqam', 'Pesanan meja ' . $table['code'] . ' ' . $no);
-            $success = ['no' => $no, 'total' => $total, 'items' => $items];
+            activity('daqam', 'Pesanan meja ' . $table['code'] . ' ' . $no . ' (antrian ' . $queueNo . ')');
+            redirect('/modules/daqam/status.php?no=' . rawurlencode($no) . '&t=' . rawurlencode($table['token']));
         } catch (Throwable $e) {
             if ($pdo->inTransaction()) $pdo->rollBack();
             $errors[] = 'Gagal mengirim pesanan: ' . $e->getMessage();

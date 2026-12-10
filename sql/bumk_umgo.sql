@@ -379,10 +379,13 @@ CREATE TABLE `daqam_orders` (
     `notes` VARCHAR(255) NULL,
     `payment_method` ENUM('tunai','qris') NOT NULL DEFAULT 'tunai',
     `total_amount` DECIMAL(12,2) NOT NULL DEFAULT 0,
-    `status` ENUM('menunggu','selesai','batal') NOT NULL DEFAULT 'selesai',
+    `status` ENUM('menunggu','diproses','siap','selesai','batal') NOT NULL DEFAULT 'selesai',
+    `queue_no` INT NULL,
+    `queue_date` DATE NULL,
     `user_id` INT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     `paid_at` DATETIME NULL,
+    UNIQUE KEY `uniq_daqam_queue` (`queue_date`, `queue_no`),
     FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

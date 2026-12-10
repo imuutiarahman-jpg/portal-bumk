@@ -32,7 +32,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!in_array($actionPost, ['cari_meja', 'bayar_meja'], true)) {
+    if ($actionPost === 'status_meja') {
+        $mejaQuery = strtoupper(mb_substr(clean($_POST['meja'] ?? ''), 0, 10));
+        $oid = (int)($_POST['order_id'] ?? 0);
+        if (daqam_set_order_status($oid, (string)($_POST['new_status'] ?? ''))) {
+            flash_set('success', 'Status pesanan diperbarui.');
+        } else {
+            $errors[] = 'Gagal memperbarui status pesanan.';
+        }
+        $pendingOrders = daqam_pending_orders($mejaQuery);
+    }
+
+    if (!in_array($actionPost, ['cari_meja', 'bayar_meja', 'status_meja'], true)) {
     $cart = json_decode((string)($_POST['cart_json'] ?? '[]'), true);
     if (!is_array($cart)) $cart = [];
     $type = $_POST['order_type'] ?? 'dine_in';
@@ -154,9 +165,16 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
 
 <?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
 
-<div class="card content-card mb-4"><div class="card-header d-flex justify-content-between align-items-center">
-    <span><i class="bi bi-qr-code"></i> Pesanan dari Meja (QR)</span>
-    <a href="<?= base_url('/modules/daqam/meja.php') ?>" class="small">Kelola QR Meja →</a>
+<form id="statusForm" method="post" class="d-none"><?php csrf_field(); ?><input type="hidden" name="action" value="status_meja"><input type="hidden" name="meja" id="statusMeja" value=""><input type="hidden" name="order_id" id="statusOrder" value=""><input type="hidden" name="new_status" id="statusNew" value=""></form>
+
+<div id="notifToast" class="position-fixed top-0 end-0 p-3" style="z-index:1080;max-width:340px"></div>
+
+<div class="card content-card mb-4"><div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <span><i class="bi bi-qr-code"></i> Pesanan dari Meja (QR) <span id="notifBell" class="dq-badge dq-badge-terracotta d-none">0</span></span>
+    <span class="d-flex align-items-center gap-3">
+        <label class="small mb-0"><input type="checkbox" id="notifSound" checked> Suara</label>
+        <a href="<?= base_url('/modules/daqam/meja.php') ?>" class="small">Kelola QR Meja →</a>
+    </span>
 </div><div class="card-body">
     <form method="post" class="row g-2 align-items-end"><?php csrf_field(); ?><input type="hidden" name="action" value="cari_meja">
         <div class="col-md-4"><label class="form-label small fw-semibold">Cari Nomor Meja</label><input name="meja" class="form-control form-control-sm" placeholder="mis. T03" value="<?= e($mejaQuery) ?>" required></div>
@@ -171,8 +189,12 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     <form method="post" class="mt-3"><?php csrf_field(); ?><input type="hidden" name="action" value="bayar_meja">
         <?php foreach ($pendingOrders as $o): ?>
         <div class="border rounded p-3 mb-2">
-            <div class="d-flex justify-content-between mb-2">
-                <b class="small"><?= e($o['order_no']) ?></b>
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                <span class="d-flex align-items-center gap-2 flex-wrap">
+                    <span class="dq-queue-badge">Antrian <?= str_pad((string)(int)$o['queue_no'], 2, '0', STR_PAD_LEFT) ?></span>
+                    <b class="small"><?= e($o['order_no']) ?></b>
+                    <span class="dq-badge <?= $o['status']==='menunggu'?'dq-badge-caramel':($o['status']==='siap'?'dq-badge-sage':'dq-badge-brown') ?>"><?= e(['menunggu'=>'Menunggu','diproses'=>'Diproses','siap'=>'Siap'][$o['status']] ?? $o['status']) ?></span>
+                </span>
                 <span class="small text-muted"><?= e(tgl($o['order_date'], true)) ?></span>
             </div>
             <?php foreach ($o['items'] as $it): ?>
@@ -182,7 +204,14 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 </div>
             <?php endforeach; ?>
             <div class="d-flex justify-content-between fw-bold mt-2 pt-2 border-top"><span>TOTAL</span><span class="dq-amount-strong"><?= rupiah($o['total_amount']) ?></span></div>
-            <label class="small mt-2"><input type="checkbox" name="order_ids[]" value="<?= (int)$o['id'] ?>" checked> Bayar pesanan ini</label>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-2">
+                <label class="small mb-0"><input type="checkbox" name="order_ids[]" value="<?= (int)$o['id'] ?>" checked> Bayar pesanan ini</label>
+                <?php if ($o['status'] === 'menunggu'): ?>
+                    <button type="button" class="btn btn-sm btn-outline-primary btn-status ms-auto" data-id="<?= (int)$o['id'] ?>" data-status="diproses" data-meja="<?= e($mejaQuery) ?>"><i class="bi bi-play-circle"></i> Proses</button>
+                <?php elseif ($o['status'] === 'diproses'): ?>
+                    <button type="button" class="btn btn-sm btn-outline-success btn-status ms-auto" data-id="<?= (int)$o['id'] ?>" data-status="siap" data-meja="<?= e($mejaQuery) ?>"><i class="bi bi-check-circle"></i> Tandai Siap</button>
+                <?php endif; ?>
+            </div>
         </div>
         <?php endforeach; ?>
         <div class="row g-2 align-items-end">
@@ -278,6 +307,82 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     document.getElementById('orderType').addEventListener('change', function () { document.getElementById('tableNo').disabled = this.value === 'take_away'; });
     document.getElementById('clearCart').addEventListener('click', function () { cart = []; render(); });
     render();
+})();
+</script>
+
+<script>
+(function () {
+    document.querySelectorAll('.btn-status').forEach(function (b) {
+        b.addEventListener('click', function () {
+            document.getElementById('statusOrder').value = b.dataset.id;
+            document.getElementById('statusNew').value = b.dataset.status;
+            document.getElementById('statusMeja').value = b.dataset.meja || '';
+            document.getElementById('statusForm').submit();
+        });
+    });
+
+    var lastId = parseInt(localStorage.getItem('daqam_notif_last') || '0', 10);
+    var endpoint = <?= json_encode(base_url('/modules/daqam/ajax_notifikasi.php')) ?>;
+
+    function escapeHtml(s) { var d = document.createElement('div'); d.textContent = s || ''; return d.innerHTML; }
+
+    function beep() {
+        if (!document.getElementById('notifSound').checked) return;
+        try {
+            var C = window.AudioContext || window.webkitAudioContext;
+            if (!C) return;
+            var ctx = new C(), o = ctx.createOscillator(), g = ctx.createGain();
+            o.connect(g); g.connect(ctx.destination);
+            o.type = 'sine'; o.frequency.value = 880;
+            g.gain.setValueAtTime(0.001, ctx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.18, ctx.currentTime + 0.02);
+            g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
+            o.start(); o.stop(ctx.currentTime + 0.25);
+            o.onended = function () { ctx.close(); };
+        } catch (e) {}
+    }
+
+    function toast(order) {
+        var box = document.getElementById('notifToast');
+        var el = document.createElement('div');
+        el.className = 'alert alert-info shadow-sm mb-2';
+        var num = String(order.queue_no || 0).padStart(2, '0');
+        el.innerHTML = '<div class="d-flex justify-content-between gap-2"><div><b>Pesanan baru</b>'
+            + '<div class="small">Antrian ' + num + ' · Meja ' + escapeHtml(order.table_no)
+            + ' · Rp ' + Number(order.total_amount).toLocaleString('id-ID') + '</div></div>'
+            + '<button type="button" class="btn-close" data-bs-dismiss="alert"></button></div>'
+            + '<button type="button" class="btn btn-sm btn-outline-primary mt-2 btn-lihat" data-meja="' + escapeHtml(order.table_no) + '">Lihat pesanan</button>';
+        box.appendChild(el);
+        el.querySelector('.btn-lihat').addEventListener('click', function () {
+            var input = document.querySelector('input[name="meja"]');
+            if (input) { input.value = this.dataset.meja; input.closest('form').submit(); }
+        });
+        setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, 15000);
+    }
+
+    function poll() {
+        fetch(endpoint, { cache: 'no-store' })
+            .then(function (r) { return r.json(); })
+            .then(function (d) {
+                if (!d.ok || !d.orders) return;
+                var bell = document.getElementById('notifBell');
+                if (d.orders.length) { bell.textContent = d.orders.length; bell.classList.remove('d-none'); }
+                else bell.classList.add('d-none');
+                var newest = 0;
+                d.orders.forEach(function (o) { if (o.id > newest) newest = o.id; });
+                if (newest > lastId) {
+                    if (lastId > 0) {
+                        d.orders.filter(function (o) { return o.id > lastId; }).slice(-3).forEach(toast);
+                        beep();
+                    }
+                    lastId = newest;
+                    localStorage.setItem('daqam_notif_last', String(lastId));
+                }
+            })
+            .catch(function () {});
+    }
+    poll();
+    setInterval(function () { if (document.visibilityState === 'visible') poll(); }, 10000);
 })();
 </script>
 
