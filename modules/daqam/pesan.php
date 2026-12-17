@@ -16,7 +16,6 @@ try {
 } catch (Throwable $e) { $table = null; }
 
 $errors = [];
-$success = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
@@ -29,6 +28,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($mid < 1 || $qty < 1 || $qty > 99) continue;
         $m = row('SELECT * FROM daqam_menu WHERE id=?', [$mid]);
         if (!$m || $m['status'] !== 'tersedia') { $errors[] = 'Menu tidak tersedia.'; continue; }
+        // Simpan resep saat pesan dibuat (snapshot) untuk dipakai saat pembayaran.
+        $snapshot = [];
+        try {
+            foreach (all('SELECT ingredient_id, quantity FROM daqam_recipes WHERE menu_id=?', [$mid]) as $rc) {
+                $snapshot[] = ['ingredient_id' => (int)$rc['ingredient_id'], 'quantity' => (float)$rc['quantity']];
+            }
+        } catch (Throwable $e) { $snapshot = []; }
         $items[] = [
             'id' => $mid,
             'name' => $m['name'],
@@ -36,29 +42,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             'qty' => $qty,
             'notes' => mb_substr(clean($c['notes'] ?? ''), 0, 120),
             'subtotal' => (float)$m['price'] * $qty,
+            'snapshot' => $snapshot,
         ];
     }
     if (!$items) $errors[] = 'Keranjang masih kosong.';
 
     if (!$errors && $table) {
+        $pdo = null; $queueDate = '';
         try {
             $pdo = db(); $pdo->beginTransaction();
-            $no = transaction_no('DQ', 'daqam_orders', 'order_no');
+            // Kunci antrean dulu: nomor order juga ikut terserialisasi.
             [$queueDate, $queueNo] = daqam_next_queue($pdo);
+            $no = transaction_no('DQ', 'daqam_orders', 'order_no');
             $total = 0; foreach ($items as $it) $total += $it['subtotal'];
             run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,queue_no,queue_date,user_id,created_at)
                  VALUES (?,NOW(),"dine_in",?,?,"tunai",?,"menunggu",?,?,NULL,NOW())',
                 [$no, $table['code'], mb_substr(clean($_POST['notes'] ?? ''), 0, 255), $total, $queueNo, $queueDate]);
             $orderId = last_id();
             foreach ($items as $it) {
-                run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)',
-                    [$orderId, $it['id'], $it['qty'], $it['price'], $it['notes'], $it['subtotal']]);
+                $snap = json_encode($it['snapshot']);
+                if (daqam_snapshot_ready()) {
+                    run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal,recipe_snapshot) VALUES (?,?,?,?,?,?,?)',
+                        [$orderId, $it['id'], $it['qty'], $it['price'], $it['notes'], $it['subtotal'], $snap]);
+                } else {
+                    run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)',
+                        [$orderId, $it['id'], $it['qty'], $it['price'], $it['notes'], $it['subtotal']]);
+                }
             }
             $pdo->commit();
+            daqam_queue_unlock($pdo, $queueDate);
             activity('daqam', 'Pesanan meja ' . $table['code'] . ' ' . $no . ' (antrian ' . $queueNo . ')');
             redirect('/modules/daqam/status.php?no=' . rawurlencode($no) . '&t=' . rawurlencode($table['token']));
         } catch (Throwable $e) {
-            if ($pdo->inTransaction()) $pdo->rollBack();
+            if ($pdo && $pdo->inTransaction()) $pdo->rollBack();
+            if ($pdo && $queueDate !== '') daqam_queue_unlock($pdo, $queueDate);
             $errors[] = 'Gagal mengirim pesanan: ' . $e->getMessage();
         }
     }
@@ -91,23 +108,8 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             <h2 class="mt-3">QR tidak valid</h2>
             <p class="text-muted">Nomor meja atau kode QR tidak ditemukan. Silakan scan QR yang terpasang di meja Anda.</p>
         </div></div>
-    <?php elseif ($success): ?>
-        <div class="card content-card"><div class="card-body text-center py-5">
-            <i class="bi bi-check2-circle fs-1" style="color:#4F6B3C"></i>
-            <h2 class="mt-3">Pesanan terkirim</h2>
-            <p class="text-muted">No. pesanan <b><?= e($success['no']) ?></b> · Meja <?= e($table['code']) ?></p>
-            <div class="mx-auto" style="max-width:420px;text-align:left">
-                <?php foreach ($success['items'] as $it): ?>
-                    <div class="d-flex justify-content-between small border-bottom py-2">
-                        <span><?= e($it['name']) ?> × <?= $it['qty'] ?></span><span><?= rupiah($it['subtotal']) ?></span>
-                    </div>
-                <?php endforeach; ?>
-                <div class="d-flex justify-content-between fw-bold fs-5 mt-3"><span>TOTAL</span><span class="dq-amount-strong"><?= rupiah($success['total']) ?></span></div>
-            </div>
-            <p class="small text-muted mt-4 mb-0">Silakan tunjukkan nomor pesanan ini ke kasir saat membayar.</p>
-        </div></div>
     <?php else: ?>
-        <?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
+        <?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('e', $errors)) ?></div><?php endif; ?>
         <div class="row g-3">
             <div class="col-lg-8">
                 <?php foreach ($cats as $cat):

@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../../config/app.php';
+require_once __DIR__ . '/../../includes/daqam_order.php';
 require_login();
 require_unit('daqam');
 
@@ -8,23 +9,29 @@ $activeUnit = 'daqam';
 $pageCss = '/assets/css/daqam-cafe.css';
 
 $uid = current_user()['id'];
+
+// Periode & total dihitung di server, tidak dipercaya dari form (hidden input).
+$last = row('SELECT closed_at FROM daqam_shift_closings WHERE user_id=? ORDER BY closed_at DESC LIMIT 1', [$uid]);
+// Omzet mengikuti waktu pembayaran bila kolom paid_at tersedia.
+$dateExpr = daqam_date_expr();
+$cond = 'user_id=? AND status="selesai"'; $params = [$uid];
+if ($last) { $cond .= ' AND ' . $dateExpr . ' > ?'; $params[] = $last['closed_at']; }
+$sums = row('SELECT COALESCE(SUM(CASE WHEN payment_method="tunai" THEN total_amount ELSE 0 END),0) cash,
+                    COALESCE(SUM(CASE WHEN payment_method="qris" THEN total_amount ELSE 0 END),0) qris,
+                    COUNT(*) n FROM daqam_orders WHERE ' . $cond, $params);
+$cash = (float) $sums['cash'];
+$qris = (float) $sums['qris'];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
-    $drawer = (float)($_POST['cash_in_drawer'] ?? 0);
-    $cash   = (float)($_POST['cash_system'] ?? 0);
-    $qris   = (float)($_POST['qris_total'] ?? 0);
+    $drawer = (float) ($_POST['cash_in_drawer'] ?? 0);
     run('INSERT INTO daqam_shift_closings (user_id,shift_date,cash_in_drawer,cash_system,qris_total,difference,notes,closed_at) VALUES (?,CURDATE(),?,?,?,?,?,NOW())',
-        [$uid,$drawer,$cash,$qris,$drawer-$cash-$qris,clean($_POST['notes'] ?? '')]);
-    flash_set('success','Laporan shift berhasil disimpan.');
+        [$uid, $drawer, $cash, $qris, $drawer - $cash - $qris, clean($_POST['notes'] ?? '')]);
+    activity('daqam', 'Tutup shift: laci ' . rupiah($drawer) . ' vs sistem ' . rupiah($cash + $qris));
+    flash_set('success', 'Laporan shift berhasil disimpan.');
     redirect('/modules/daqam/shift.php');
 }
 
-$last = row('SELECT closed_at FROM daqam_shift_closings WHERE user_id=? ORDER BY closed_at DESC LIMIT 1',[$uid]);
-$cond = 'user_id=? AND status="selesai"'; $params = [$uid];
-if ($last) { $cond .= ' AND order_date > ?'; $params[] = $last['closed_at']; }
-$sums = row('SELECT COALESCE(SUM(CASE WHEN payment_method="tunai" THEN total_amount ELSE 0 END),0) cash,
-                    COALESCE(SUM(CASE WHEN payment_method="qris" THEN total_amount ELSE 0 END),0) qris,
-                    COUNT(*) n FROM daqam_orders WHERE '.$cond, $params);
 $closings = all('SELECT s.*, u.full_name FROM daqam_shift_closings s LEFT JOIN users u ON u.id=s.user_id ORDER BY s.closed_at DESC LIMIT 20');
 
 require_once __DIR__ . '/../../includes/header.php';
@@ -42,8 +49,6 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
             <div class="card-body">
                 <div class="small text-muted mb-3">Periode: <?= $last ? tgl($last['closed_at'],true) : 'Awal' ?> s/d sekarang · <?= $sums['n'] ?> transaksi</div>
                 <form method="post"><?php csrf_field(); ?>
-                    <input type="hidden" name="cash_system" value="<?= $sums['cash'] ?>">
-                    <input type="hidden" name="qris_total" value="<?= $sums['qris'] ?>">
                     <div class="mb-2"><label class="form-label small fw-semibold">Uang Tunai di Laci</label><input type="number" step="0.01" name="cash_in_drawer" class="form-control" required></div>
                     <div class="row g-2 mb-3">
                         <div class="col-6"><label class="form-label small fw-semibold">Tunai Sistem</label><input class="form-control" value="<?= rupiah($sums['cash']) ?>" disabled></div>

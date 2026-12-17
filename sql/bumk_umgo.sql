@@ -404,6 +404,7 @@ CREATE TABLE `daqam_order_items` (
     `quantity` INT NOT NULL,
     `unit_price` DECIMAL(12,2) NOT NULL,
     `notes` VARCHAR(120) NULL,
+    `recipe_snapshot` TEXT NULL,
     `subtotal` DECIMAL(12,2) NOT NULL,
     FOREIGN KEY (`order_id`) REFERENCES `daqam_orders`(`id`) ON DELETE CASCADE,
     FOREIGN KEY (`menu_id`) REFERENCES `daqam_menu`(`id`) ON DELETE RESTRICT

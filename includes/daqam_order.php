@@ -1,20 +1,55 @@
 <?php
 /** Helper pesan-meja Daqam: antrean, status, ambil pesanan & bayar (potong stok aman). */
 
-/** Nomor antrian harian berikutnya (unik per tanggal). */
+/**
+ * Nomor antrian harian berikutnya (unik per tanggal).
+ * GET_LOCK bersifat session-scoped dan dilepas saat transaksi selesai oleh
+ * daqam_queue_unlock(), sehingga dua pesanan bersamaan tidak mendapat nomor sama.
+ */
 function daqam_next_queue(PDO $pdo): array
 {
     $date = date('Y-m-d');
-    $next = 1;
-    for ($i = 0; $i < 20; $i++) {
-        $next = (int) $pdo->query(
-            "SELECT COALESCE(MAX(queue_no),0)+1 FROM daqam_orders WHERE queue_date=" . $pdo->quote($date)
-        )->fetchColumn();
-        $cek = $pdo->prepare('SELECT COUNT(*) FROM daqam_orders WHERE queue_date=? AND queue_no=?');
-        $cek->execute([$date, $next]);
-        if ((int) $cek->fetchColumn() === 0) return [$date, $next];
+    $lock = 'daqam_queue_' . $date;
+    $got = (int) $pdo->query('SELECT GET_LOCK(' . $pdo->quote($lock) . ', 5)')->fetchColumn();
+    if ($got !== 1) {
+        throw new RuntimeException('Antrean sedang sibuk. Silakan kirim pesanan lagi.');
     }
-    return [$date, $next + $i + 1];
+    $next = (int) $pdo->query(
+        "SELECT COALESCE(MAX(queue_no),0)+1 FROM daqam_orders WHERE queue_date=" . $pdo->quote($date)
+    )->fetchColumn();
+    return [$date, $next];
+}
+
+/** Lepas kunci antrean setelah commit/rollback. */
+function daqam_queue_unlock(PDO $pdo, string $date): void
+{
+    if ($date === '') return;
+    try {
+        $pdo->query('SELECT RELEASE_LOCK(' . $pdo->quote('daqam_queue_' . $date) . ')');
+    } catch (Throwable $e) { /* kunci otomatis lepas saat koneksi ditutup */ }
+}
+
+/** Ekspresi tanggal omzet: waktu bayar bila tersedia, jika tidak waktu order. */
+function daqam_date_expr(): string
+{
+    static $expr = null;
+    if ($expr !== null) return $expr;
+    try {
+        $expr = row("SHOW COLUMNS FROM daqam_orders LIKE 'paid_at'")
+            ? 'COALESCE(paid_at, order_date)'
+            : 'order_date';
+    } catch (Throwable $e) { $expr = 'order_date'; }
+    return $expr;
+}
+
+/** Kolom snapshot resep sudah tersedia? */
+function daqam_snapshot_ready(): bool
+{
+    static $ready = null;
+    if ($ready !== null) return $ready;
+    try { $ready = (bool) row("SHOW COLUMNS FROM daqam_order_items LIKE 'recipe_snapshot'"); }
+    catch (Throwable $e) { $ready = false; }
+    return $ready;
 }
 
 /** Kolom arsip nomor antrian sudah tersedia? */
@@ -27,12 +62,14 @@ function daqam_queue_done_ready(): bool
     return $ready;
 }
 
-/** Ubah status pesanan meja (hanya diproses / siap). */
+/** Ubah status pesanan meja dengan urutan yang sah: menunggu → diproses → siap. */
 function daqam_set_order_status(int $id, string $status): bool
 {
     if ($id < 1 || !in_array($status, ['diproses', 'siap'], true)) return false;
-    $cek = row("SELECT COUNT(*) n FROM daqam_orders WHERE id=? AND status IN ('menunggu','diproses','siap')", [$id]);
-    if (!$cek || (int)$cek['n'] < 1) return false;
+    $order = row("SELECT status FROM daqam_orders WHERE id=? AND status IN ('menunggu','diproses','siap')", [$id]);
+    if (!$order) return false;
+    $next = ['menunggu' => 'diproses', 'diproses' => 'siap'];
+    if (($next[$order['status']] ?? null) !== $status) return false;
     return run('UPDATE daqam_orders SET status=? WHERE id=?', [$status, $id]);
 }
 
@@ -103,13 +140,24 @@ function daqam_pay_orders(array $orderIds, string $method, int $userId): array
     $pdo->beginTransaction();
     try {
         // Kumpulkan kebutuhan bahan dari semua item yang akan dibayar.
+        // Pakai snapshot resep saat pesan dibuat bila tersedia, agar perubahan
+        // resep setelah pelanggan memesan tidak mengubah potongan stok saat bayar.
         $need = [];
+        $itemCols = daqam_snapshot_ready()
+            ? 'SELECT menu_id, quantity, recipe_snapshot FROM daqam_order_items WHERE order_id=?'
+            : 'SELECT menu_id, quantity, NULL recipe_snapshot FROM daqam_order_items WHERE order_id=?';
         foreach ($orders as $o) {
-            $items = all('SELECT menu_id, quantity FROM daqam_order_items WHERE order_id=?', [$o['id']]);
+            $items = all($itemCols, [$o['id']]);
             foreach ($items as $it) {
-                $recipes = all('SELECT ingredient_id, quantity FROM daqam_recipes WHERE menu_id=?', [$it['menu_id']]);
+                $snapshot = json_decode((string)($it['recipe_snapshot'] ?? ''), true);
+                if (is_array($snapshot) && $snapshot) {
+                    $recipes = $snapshot;
+                } else {
+                    $recipes = all('SELECT ingredient_id, quantity FROM daqam_recipes WHERE menu_id=?', [$it['menu_id']]);
+                }
                 foreach ($recipes as $rc) {
-                    $gid = (int)$rc['ingredient_id'];
+                    $gid = (int)($rc['ingredient_id'] ?? 0);
+                    if ($gid < 1) continue;
                     $qty = (float)$rc['quantity'] * (int)$it['quantity'];
                     if ($qty <= 0) continue;
                     $need[$gid] = ($need[$gid] ?? 0) + $qty;

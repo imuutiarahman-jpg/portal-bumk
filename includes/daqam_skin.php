@@ -12,7 +12,7 @@ function daqam_menu_photo(int $id): string
     static $map = [
         1  => 'latte.jpg',      // Kopi Susu
         2  => 'espresso.jpg',   // Kopi Hitam
-        3  => 'hero.jpg',       // Americano
+        3  => 'brewing.jpg',    // Americano
         4  => 'tea.jpg',        // Teh Tawar
         5  => 'tea.jpg',        // Teh Manis
         6  => 'friedrice.jpg',  // Nasi Goreng

@@ -28,7 +28,8 @@ $steps = [
     'siap'     => 'Siap',
     'selesai'  => 'Selesai',
 ];
-$current = $order ? (array_search($order['status'], array_keys($steps), true) ?: 0) : 0;
+$current = $order ? array_search($order['status'], array_keys($steps), true) : 0;
+if ($current === false) $current = -1; // "batal" tidak menandai langkah mana pun
 
 require_once __DIR__ . '/../../includes/header.php';
 require_once __DIR__ . '/../../includes/daqam_brand.php';
@@ -152,7 +153,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
                 } else {
                     document.getElementById('queueNo').textContent = String(d.queue_no || 0).padStart(2, '0');
                 }
-                var idx = steps.indexOf(d.status);
+                var idx = d.status === 'batal' ? -1 : steps.indexOf(d.status);
                 document.querySelectorAll('#stepper .dq-step').forEach(function (el, i) {
                     el.classList.toggle('done', idx >= 0 && i <= idx);
                     var dot = el.querySelector('.dq-step-dot');

@@ -1,22 +1,28 @@
 <?php
 require_once __DIR__ . '/../../config/app.php';
+require_once __DIR__ . '/../../includes/daqam_order.php';
 require_login();
 require_unit('daqam');
+
+$dqDate = daqam_date_expr();
 
 $title = 'Laporan Penjualan – Daqam';
 $activeUnit = 'daqam';
 $pageCss = '/assets/css/daqam-cafe.css';
 
-$from = $_GET['from'] ?? date('Y-m-01');
-$to   = $_GET['to'] ?? date('Y-m-d');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = date('Y-m-01');
-if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = date('Y-m-d');
+$validDate = static fn(string $s): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) === 1
+    && checkdate((int) substr($s, 5, 2), (int) substr($s, 8, 2), (int) substr($s, 0, 4));
+$from = (string) ($_GET['from'] ?? date('Y-m-01'));
+$to   = (string) ($_GET['to'] ?? date('Y-m-d'));
+if (!$validDate($from)) $from = date('Y-m-01');
+if (!$validDate($to)) $to = date('Y-m-d');
+if ($from > $to) { $swap = $from; $from = $to; $to = $swap; }
 
-$rows = all('SELECT * FROM daqam_orders WHERE DATE(order_date) BETWEEN ? AND ? AND status="selesai" ORDER BY order_date DESC',[$from,$to]);
+$rows = all('SELECT *, '.$dqDate.' paid_time FROM daqam_orders WHERE DATE('.$dqDate.') BETWEEN ? AND ? AND status="selesai" ORDER BY '.$dqDate.' DESC', [$from,$to]);
 $total=0; foreach($rows as $r) $total += (float)$r['total_amount'];
-$top = all('SELECT m.name, SUM(i.quantity) qty, SUM(i.subtotal) omzet FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id JOIN daqam_orders o ON o.id=i.order_id WHERE DATE(o.order_date) BETWEEN ? AND ? AND o.status="selesai" GROUP BY m.id ORDER BY qty DESC LIMIT 5',[$from,$to]);
+$top = all('SELECT m.name, SUM(i.quantity) qty, SUM(i.subtotal) omzet FROM daqam_order_items i JOIN daqam_menu m ON m.id=i.menu_id JOIN daqam_orders o ON o.id=i.order_id WHERE DATE('.$dqDate.') BETWEEN ? AND ? AND o.status="selesai" GROUP BY m.id ORDER BY qty DESC LIMIT 5',[$from,$to]);
 $trendMap = [];
-foreach ($rows as $r) { $k = date('M Y', strtotime($r['order_date'])); $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount']; }
+foreach ($rows as $r) { $k = date('M Y', strtotime($r['paid_time'])); $trendMap[$k] = ($trendMap[$k] ?? 0) + (float) $r['total_amount']; }
 $trendLabels = array_keys($trendMap); $trendData = array_values($trendMap);
 
 if (($_GET['export'] ?? '') === 'xlsx') {
@@ -24,7 +30,7 @@ if (($_GET['export'] ?? '') === 'xlsx') {
     $xlsxRows = [];
     foreach ($rows as $r) {
         $xlsxRows[] = [
-            $r['order_no'], tgl($r['order_date'], true), $r['order_type'], $r['table_no'] ?: '-',
+            $r['order_no'], tgl($r['paid_time'], true), $r['order_type'], $r['table_no'] ?: '-',
             $r['payment_method'], (float) $r['total_amount'],
         ];
     }
@@ -49,7 +55,7 @@ if (($_GET['export'] ?? '') === 'csv') {
     header('Content-Disposition: attachment; filename="laporan-daqam-'.$from.'-sd-'.$to.'.csv"');
     $out=fopen('php://output','w'); fwrite($out,"\xEF\xBB\xBF");
     fputcsv($out,['No Order','Waktu','Tipe','Meja','Metode','Total']);
-    foreach($rows as $r) fputcsv($out,[$r['order_no'],tgl($r['order_date'],true),$r['order_type'],$r['table_no'],$r['payment_method'],$r['total_amount']]);
+    foreach($rows as $r) fputcsv($out,[$r['order_no'],tgl($r['paid_time'],true),$r['order_type'],$r['table_no'],$r['payment_method'],$r['total_amount']]);
     fputcsv($out,['','','','','TOTAL',$total]); fclose($out); exit;
 }
 
@@ -66,7 +72,24 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     <div class="col-md-3"><label class="form-label small fw-semibold">Sampai</label><input type="date" id="tgl_to" class="form-control form-control-sm" value="<?= e($to) ?>"></div>
     <div class="col-md-auto"><button class="btn btn-sm btn-outline-secondary" data-range="7">7 Hari</button> <button class="btn btn-sm btn-outline-secondary" data-range="30">30 Hari</button> <button class="btn btn-sm btn-primary" id="btnFilter">Tampilkan</button></div>
 </div></div>
-<script>document.getElementById('btnFilter').onclick=function(){location.href='<?= base_url('/modules/daqam/laporan.php') ?>?from='+document.getElementById('tgl_from').value+'&to='+document.getElementById('tgl_to').value;};</script>
+<script>
+(function(){
+    var url = '<?= base_url('/modules/daqam/laporan.php') ?>';
+    function ymd(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+    document.getElementById('btnFilter').onclick = function(){
+        location.href = url + '?from=' + document.getElementById('tgl_from').value + '&to=' + document.getElementById('tgl_to').value;
+    };
+    document.querySelectorAll('[data-range]').forEach(function(b){
+        b.onclick = function(){
+            var to = new Date(), from = new Date();
+            from.setDate(from.getDate() - (parseInt(b.dataset.range,10) - 1));
+            document.getElementById('tgl_from').value = ymd(from);
+            document.getElementById('tgl_to').value = ymd(to);
+            location.href = url + '?from=' + ymd(from) + '&to=' + ymd(to);
+        };
+    });
+})();
+</script>
 
 <div class="row g-3 mb-3">
     <div class="col-md-4"><div class="card kpi-card p-3"><span class="kpi-label">TOTAL PENDAPATAN</span><div class="kpi-value" style="color:var(--daqam)"><?= rupiah($total) ?></div></div></div>
@@ -85,7 +108,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
         <div class="table-responsive"><table class="table table-sm mb-0">
             <thead class="table-light"><tr><th>No. Order</th><th>Waktu</th><th>Tipe</th><th>Meja</th><th>Bayar</th><th class="text-end">Total</th></tr></thead>
             <tbody><?php if (!$rows): ?><tr><td colspan="6" class="empty-state">Tidak ada order.</td></tr><?php endif; ?>
-            <?php foreach($rows as $r): ?><tr><td class="small"><?= e($r['order_no']) ?></td><td class="small"><?= tgl($r['order_date'],true) ?></td><td class="small"><?= $r['order_type']==='dine_in'?'Dine In':'Take Away' ?></td><td class="small"><?= e($r['table_no'] ?: '-') ?></td><td class="small"><?= e(strtoupper($r['payment_method'])) ?></td><td class="text-end fw-semibold"><?= rupiah($r['total_amount']) ?></td></tr><?php endforeach; ?></tbody>
+            <?php foreach($rows as $r): ?><tr><td class="small"><?= e($r['order_no']) ?></td><td class="small"><?= tgl($r['paid_time'],true) ?></td><td class="small"><?= $r['order_type']==='dine_in'?'Dine In':'Take Away' ?></td><td class="small"><?= e($r['table_no'] ?: '-') ?></td><td class="small"><?= e(strtoupper($r['payment_method'])) ?></td><td class="text-end fw-semibold"><?= rupiah($r['total_amount']) ?></td></tr><?php endforeach; ?></tbody>
             <tfoot><tr class="fw-bold"><td colspan="5" class="text-end">TOTAL</td><td class="text-end" style="color:var(--daqam)"><?= rupiah($total) ?></td></tr></tfoot>
         </table></div>
     </div></div>

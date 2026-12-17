@@ -3,6 +3,28 @@ require_once __DIR__ . '/../../config/app.php';
 require_login();
 require_unit('daqam');
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    csrf_check();
+    if (($_POST['action'] ?? '') === 'rotate_token') {
+        $code = strtoupper(trim((string) $_POST['code']));
+        try {
+            if ($code !== '') {
+                $stmt = db()->prepare('UPDATE daqam_tables SET token=? WHERE code=?');
+                $stmt->execute([bin2hex(random_bytes(24)), $code]);
+                if ($stmt->rowCount() === 1) {
+                    activity('daqam', 'Perbarui token QR meja ' . $code);
+                    flash_set('success', 'Token meja ' . $code . ' diperbarui. Cetak ulang QR meja tersebut.');
+                } else {
+                    flash_set('error', 'Meja tidak ditemukan.');
+                }
+            }
+        } catch (Throwable $e) {
+            flash_set('error', 'Gagal memperbarui token: ' . $e->getMessage());
+        }
+        redirect('/modules/daqam/meja.php');
+    }
+}
+
 $title = 'QR Meja – Daqam Caffe';
 $activeUnit = 'daqam';
 $pageCss = '/assets/css/daqam-cafe.css';
@@ -21,13 +43,28 @@ if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') {
     $forwarded = strtolower(trim(explode(',', (string) $_SERVER['HTTP_X_FORWARDED_PROTO'])[0]));
     $scheme = $forwarded === 'https' ? 'https' : 'http';
 }
-$host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-$hostOnly = strtolower(preg_replace('/:\d+$/', '', $host));
+// Validasi Host: HTTP_HOST bisa dipalsukan oleh klien. Hanya host yang
+// diizinkan (localhost + APP_ALLOWED_HOSTS) yang dipakai membangun QR.
+$hostRaw = (string) ($_SERVER['HTTP_HOST'] ?? '');
+$hostName = preg_match('/^(.+):(\d+)$/', $hostRaw, $hm) ? $hm[1] : $hostRaw;
+$allowed = array_map('strtolower', array_merge(['localhost', '127.0.0.1', '::1'], APP_ALLOWED_HOSTS));
+$hostTrusted = preg_match('/^[A-Za-z0-9.\-]+$/', $hostName) === 1
+    && in_array(strtolower($hostName), $allowed, true);
+if ($hostTrusted) {
+    $host = $hostRaw;
+    $hostOnly = strtolower($hostName);
+} else {
+    // Host ditolak → pakai host eksplisit bila dikonfigurasi, jika tidak localhost.
+    $forced = APP_PUBLIC_HOST;
+    $host = ($forced !== '' && preg_match('/^[A-Za-z0-9.\-]+(:\d+)?$/', $forced)) ? $forced : 'localhost';
+    $hostOnly = strtolower(preg_replace('/:\d+$/', '', $host));
+}
 $isLocal = in_array($hostOnly, ['localhost', '127.0.0.1', '::1'], true);
 $baseUrl = $scheme . '://' . $host . base_url('/modules/daqam/pesan.php');
 $qrNote = $isLocal
-    ? 'Mode <b>lokal</b>: buka QR dari HP dalam satu jaringan. Ganti <code>localhost</code> dengan alamat IP komputer yang menjalankan XAMPP.'
+    ? 'Mode <b>lokal</b>: buka QR dari HP dalam satu jaringan. Ganti <code>localhost</code> dengan alamat IP komputer yang menjalankan XAMPP (daftarkan lewat <code>APP_ALLOWED_HOSTS</code>).'
     : 'Mode <b>online</b>: pastikan domain dan sertifikat HTTPS bisa dibuka dari HP. Gunakan tombol <b>Uji Buka</b> untuk memeriksa sebelum dicetak.';
+if (!$hostTrusted) $qrNote .= ' <span class="text-danger">Host permintaan ditolak; QR memakai <b>' . e($host) . '</b>.</span>';
 $testUrl = $baseUrl;
 if (!empty($meja)) {
     $testUrl .= '?meja=' . rawurlencode($meja[0]['code']) . '&t=' . rawurlencode($meja[0]['token']);
@@ -75,6 +112,12 @@ if (!empty($meja)) {
             <div class="qr-code" data-qr="<?= e($url) ?>"></div>
             <div class="meja-no">MEJA <?= e($m['code']) ?></div>
             <div class="meja-note">Scan untuk lihat menu & pesan</div>
+            <form method="post" class="mt-2 no-print" onsubmit="return confirm('Perbarui token QR meja <?= e($m['code']) ?>? QR lama akan tidak berlaku.');">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="action" value="rotate_token">
+                <input type="hidden" name="code" value="<?= e($m['code']) ?>">
+                <button type="submit" class="btn btn-sm btn-outline-secondary py-0 px-2"><i class="bi bi-arrow-clockwise"></i> Token baru</button>
+            </form>
         </div>
     </div>
     <?php endforeach; ?>

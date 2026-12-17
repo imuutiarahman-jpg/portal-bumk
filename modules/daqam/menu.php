@@ -273,7 +273,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     <div><h1 class="section-title mb-1"><i class="bi bi-journal-bookmark" style="color:var(--daqam)"></i> Manajemen Menu & Resep</h1><div class="text-muted small">Harga, status ketersediaan, dan resep bahan baku</div></div>
 </div>
 
-<?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>',$errors)) ?></div><?php endif; ?>
+<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('e', $errors)) ?></div><?php endif; ?>
 
 <ul class="nav nav-tabs mb-3"><li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#menu">Daftar Menu</button></li><li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#resep">Resep</button></li></ul>
 <div class="tab-content">

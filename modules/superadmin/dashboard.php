@@ -73,10 +73,12 @@ $presets = [
 ];
 
 /* Sumber data tiap unit (dipakai berulang, aman per unit). */
+// Daqam: omzet mengikuti waktu pembayaran (paid_at), bukan waktu pesan.
+$dqDate = $saColumn('daqam_orders', 'paid_at') ? 'COALESCE(paid_at, order_date)' : 'order_date';
 $unitSources = [
     'qmas' => ['table' => 'qmas_transactions', 'date' => 'transaction_date', 'filter' => "payment_status <> 'sumbangan' AND "],
     'smcorner' => ['table' => 'sm_transactions', 'date' => 'transaction_date', 'filter' => ''],
-    'daqam' => ['table' => 'daqam_orders', 'date' => 'order_date', 'filter' => "status='selesai' AND "],
+    'daqam' => ['table' => 'daqam_orders', 'date' => $dqDate, 'filter' => "status='selesai' AND "],
 ];
 
 /* ==================================================================
@@ -176,7 +178,7 @@ $trendOmzet = $saSafe('Tren omzet', function () use ($from, $to) {
     return all("SELECT DATE_FORMAT(waktu,'%Y-%m') periode, SUM(total) omzet FROM (
           SELECT transaction_date waktu, total_amount total FROM qmas_transactions WHERE DATE(transaction_date) BETWEEN ? AND ? AND payment_status <> 'sumbangan'
           UNION ALL SELECT transaction_date, total_amount FROM sm_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
-          UNION ALL SELECT order_date, total_amount FROM daqam_orders WHERE status='selesai' AND DATE(order_date) BETWEEN ? AND ?
+          UNION ALL SELECT $dqDate, total_amount FROM daqam_orders WHERE status='selesai' AND DATE($dqDate) BETWEEN ? AND ?
         ) x GROUP BY periode ORDER BY periode", [$from, $to, $from, $to, $from, $to]);
 }, []);
 
@@ -225,7 +227,7 @@ $payRows = $saSafe('Komposisi pembayaran', function () use ($from, $to) {
         SELECT payment_method, NULL, total_amount FROM sm_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
         UNION ALL
         SELECT payment_method, NULL, total_amount FROM daqam_orders
-            WHERE status='selesai' AND DATE(order_date) BETWEEN ? AND ?",
+            WHERE status='selesai' AND DATE($dqDate) BETWEEN ? AND ?",
         [$from, $to, $from, $to, $from, $to]);
 }, []);
 $payMap = [];
@@ -250,9 +252,9 @@ $recent = $saSafe('Transaksi terbaru', function () use ($from, $to) {
                  payment_method, NULL, 'smcorner'
             FROM sm_transactions WHERE DATE(transaction_date) BETWEEN ? AND ?
           UNION ALL
-          SELECT 'Daqam Caffe', order_no, order_date, CONCAT(order_type,' ',IFNULL(table_no,'')),
+          SELECT 'Daqam Caffe', order_no, $dqDate, CONCAT(order_type,' ',IFNULL(table_no,'')),
                  total_amount, payment_method, NULL, 'daqam'
-            FROM daqam_orders WHERE status='selesai' AND DATE(order_date) BETWEEN ? AND ?
+            FROM daqam_orders WHERE status='selesai' AND DATE($dqDate) BETWEEN ? AND ?
         ) x ORDER BY waktu DESC LIMIT 10", [$from, $to, $from, $to, $from, $to]);
 }, []);
 

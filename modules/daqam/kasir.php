@@ -52,6 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($method, ['tunai','qris'], true)) $method = 'tunai';
     $table = mb_substr(clean($_POST['table_no'] ?? ''), 0, 10);
     $notes = mb_substr(clean($_POST['notes'] ?? ''), 0, 255);
+    if ($type === 'dine_in' && $table !== '') {
+        $table = strtoupper($table);
+        try {
+            if (!val('SELECT COUNT(*) FROM daqam_tables WHERE code=?', [$table])) {
+                $errors[] = 'Nomor meja ' . $table . ' tidak dikenal. Pilih meja yang terdaftar.';
+            }
+        } catch (Throwable $e) { /* tabel meja belum ada bila migrasi belum dijalankan */ }
+    }
 
     $items = [];
     // Akumulasi kebutuhan bahan untuk seluruh order, bukan per item.
@@ -59,6 +67,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $need = [];
     foreach ($cart as $c) {
         $mid = (int)($c['id'] ?? 0); $qty = (int)($c['qty'] ?? 0);
+        if ($qty > 99) { $errors[] = 'Jumlah per menu maksimal 99.'; continue; }
         if ($mid < 1 || $qty < 1) continue;
         $m = row('SELECT * FROM daqam_menu WHERE id=?', [$mid]);
         if (!$m || $m['status'] !== 'tersedia') {
@@ -66,14 +75,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             continue;
         }
         $recipes = all('SELECT r.ingredient_id, r.quantity, g.name FROM daqam_recipes r JOIN daqam_ingredients g ON g.id=r.ingredient_id WHERE r.menu_id=?', [$mid]);
+        $snapshot = [];
         foreach ($recipes as $rc) {
             $needQty = (float)$rc['quantity'] * $qty;
             if ($needQty <= 0) continue;
             $gid = (int)$rc['ingredient_id'];
             if (!isset($need[$gid])) $need[$gid] = ['name' => $rc['name'], 'qty' => 0.0];
             $need[$gid]['qty'] += $needQty;
+            $snapshot[] = ['ingredient_id' => $gid, 'quantity' => (float)$rc['quantity']];
         }
-        $items[] = ['menu'=>$m, 'qty'=>$qty, 'notes'=>mb_substr(clean($c['notes'] ?? ''), 0, 120), 'subtotal'=>(float)$m['price']*$qty];
+        $items[] = ['menu'=>$m, 'qty'=>$qty, 'notes'=>mb_substr(clean($c['notes'] ?? ''), 0, 120), 'subtotal'=>(float)$m['price']*$qty, 'snapshot'=>$snapshot];
     }
     // Kemasan take-away: 1 box per order, ikut dipotong bersama bahan resep.
     if ($type === 'take_away') {
@@ -103,10 +114,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $no = transaction_no('DQ', 'daqam_orders', 'order_no');
             $total = 0; foreach ($items as $it) $total += $it['subtotal'];
-            run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,user_id,created_at) VALUES (?,NOW(),?,?,?,?,?,"selesai",?,NOW())', [$no,$type,$type==='dine_in'?$table:null,$notes,$method,$total,current_user()['id']]);
+            run('INSERT INTO daqam_orders (order_no,order_date,order_type,table_no,notes,payment_method,total_amount,status,user_id,paid_at,created_at) VALUES (?,NOW(),?,?,?,?,?,"selesai",?,NOW(),NOW())', [$no,$type,$type==='dine_in'?$table:null,$notes,$method,$total,current_user()['id']]);
             $orderId = last_id();
             foreach ($items as $it) {
-                run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)', [$orderId,$it['menu']['id'],$it['qty'],$it['menu']['price'],$it['notes'],$it['subtotal']]);
+                if (daqam_snapshot_ready()) {
+                    run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal,recipe_snapshot) VALUES (?,?,?,?,?,?,?)',
+                        [$orderId,$it['menu']['id'],$it['qty'],$it['menu']['price'],$it['notes'],$it['subtotal'],json_encode($it['snapshot'])]);
+                } else {
+                    run('INSERT INTO daqam_order_items (order_id,menu_id,quantity,unit_price,notes,subtotal) VALUES (?,?,?,?,?,?)',
+                        [$orderId,$it['menu']['id'],$it['qty'],$it['menu']['price'],$it['notes'],$it['subtotal']]);
+                }
             }
             // Potong stok sekali per bahan dengan total seluruh item dalam order.
             // Syarat stock >= kebutuhan melindungi jika baris berubah di luar kunci.
@@ -117,16 +134,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     throw new RuntimeException('Stok bahan berubah saat transaksi. Silakan ulangi.');
                 }
             }
-            // Menu barang jadi otomatis "habis" bila stoknya sudah 0.
+            // Menu otomatis "habis" bila salah satu bahan resepnya sudah 0
+            // (tidak hanya barang jadi).
             try {
                 foreach ($items as $it) {
                     $menuId = (int)$it['menu']['id'];
-                    $js = row('SELECT MIN(i.stock) s FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id WHERE r.menu_id=? AND i.kind="jadi"', [$menuId]);
-                    if ($js && $js['s'] !== null && (float)$js['s'] <= 0) {
+                    $min = val('SELECT MIN(i.stock) FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id WHERE r.menu_id=?', [$menuId]);
+                    if ($min !== null && (float)$min <= 0) {
                         run('UPDATE daqam_menu SET status="habis" WHERE id=?', [$menuId]);
                     }
                 }
-            } catch (Throwable $e) { /* kolom kind belum ada bila migrasi belum dijalankan */ }
+            } catch (Throwable $e) { /* tabel resep belum ada bila migrasi belum dijalankan */ }
 
             $pdo->commit();
             activity('daqam', 'Order baru '.$no.' ('.rupiah($total).')');
@@ -145,16 +163,15 @@ $tableSummary = daqam_table_summary();
 
 $menu = all('SELECT m.*, c.name category_name FROM daqam_menu m JOIN daqam_categories c ON c.id=m.category_id ORDER BY c.id, m.id');
 try {
-    $jadi = [];
-    foreach (all('SELECT r.menu_id, i.stock FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id WHERE i.kind="jadi"') as $x) {
-        $jadi[(int)$x['menu_id']] = (float)$x['stock'];
+    $habisMenu = [];
+    foreach (all('SELECT r.menu_id, MIN(i.stock) s FROM daqam_recipes r JOIN daqam_ingredients i ON i.id=r.ingredient_id GROUP BY r.menu_id') as $x) {
+        if ($x['s'] !== null && (float)$x['s'] <= 0) $habisMenu[(int)$x['menu_id']] = true;
     }
     foreach ($menu as &$m) {
-        $mid = (int)$m['id'];
-        if (isset($jadi[$mid]) && $jadi[$mid] <= 0) $m['status'] = 'habis';
+        if (!empty($habisMenu[(int)$m['id']])) $m['status'] = 'habis';
     }
     unset($m);
-} catch (Throwable $e) { /* kolom kind belum ada bila migrasi belum dijalankan */ }
+} catch (Throwable $e) { /* tabel resep belum ada bila migrasi belum dijalankan */ }
 $cats = all('SELECT * FROM daqam_categories ORDER BY id');
 
 require_once __DIR__ . '/../../includes/header.php';
@@ -165,7 +182,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     <div><h1 class="section-title mb-1"><i class="bi bi-cup-hot" style="color:var(--daqam)"></i> Kasir POS Interaktif</h1><div class="text-muted small">Klik menu untuk menambah pesanan · pilih meja/take-away & metode bayar</div></div>
 </div>
 
-<?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
+<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('e', array_unique($errors))) ?></div><?php endif; ?>
 
 <div class="card content-card mb-4"><div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
     <span><i class="bi bi-list-check"></i> Daftar Meja yang Memesan <span class="dq-badge dq-badge-brown d-none" id="mejaCount">0</span></span>

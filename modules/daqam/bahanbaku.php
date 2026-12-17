@@ -75,6 +75,9 @@ function daqam_parse_opname_line(string $line): ?array
 }
 
 /* ---------- Aksi ---------- */
+$validDate = static fn(string $s): bool => preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) === 1
+    && checkdate((int) substr($s, 5, 2), (int) substr($s, 8, 2), (int) substr($s, 0, 4));
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check();
     $action = $_POST['action'] ?? '';
@@ -115,7 +118,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $stock = (float)($_POST['stock'] ?? 0);
         $minStock = (float)($_POST['min_stock'] ?? 0);
         $price = (float)($_POST['last_price'] ?? 0);
-        $tgl = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST['opname_date'] ?? '')) ? $_POST['opname_date'] : date('Y-m-d');
+        $tgl = $validDate((string)($_POST['opname_date'] ?? '')) ? $_POST['opname_date'] : date('Y-m-d');
         if ($id < 1 || $stock < 0 || $minStock < 0 || $price < 0) $errors[] = 'Data koreksi tidak valid.';
         if (!$errors) {
             try {
@@ -129,7 +132,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 if (daqam_opname_ready()) {
                     run('INSERT INTO daqam_stock_opnames (ingredient_id,count_date,qty,user_id,notes) VALUES (?,?,?,?,?)
-                         ON DUPLICATE KEY UPDATE qty=VALUES(qty), notes=VALUES(notes)',
+                         ON DUPLICATE KEY UPDATE qty=VALUES(qty), notes=VALUES(notes), user_id=VALUES(user_id)',
                         [$id, $tgl, $stock, current_user()['id'], 'Koreksi stok manual']);
                 }
                 $pdo->commit();
@@ -144,7 +147,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 
     if ($action === 'opname') {
-        $tgl = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($_POST['opname_date'] ?? '')) ? $_POST['opname_date'] : date('Y-m-d');
+        $tgl = $validDate((string)($_POST['opname_date'] ?? '')) ? $_POST['opname_date'] : date('Y-m-d');
         $catatan = mb_substr(clean($_POST['notes'] ?? ''), 0, 255);
         $kindDefault = in_array($_POST['kind'] ?? 'bahan', ['bahan', 'jadi', 'kemasan'], true) ? $_POST['kind'] : 'bahan';
         $lines = preg_split('/\R/u', (string)($_POST['opname_text'] ?? '')) ?: [];
@@ -180,7 +183,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                     if (daqam_opname_ready()) {
                         run('INSERT INTO daqam_stock_opnames (ingredient_id,count_date,qty,user_id,notes) VALUES (?,?,?,?,?)
-                             ON DUPLICATE KEY UPDATE qty=VALUES(qty), notes=VALUES(notes)',
+                             ON DUPLICATE KEY UPDATE qty=VALUES(qty), notes=VALUES(notes), user_id=VALUES(user_id)',
                             [$gid, $tgl, $qty, current_user()['id'], $catatan]);
                     }
                 }
@@ -224,7 +227,7 @@ require_once __DIR__ . '/../../includes/daqam_brand.php';
     </div>
 </div>
 
-<?php if ($errors): ?><div class="alert alert-danger"><?= e(implode('<br>', $errors)) ?></div><?php endif; ?>
+<?php if ($errors): ?><div class="alert alert-danger"><?= implode('<br>', array_map('e', $errors)) ?></div><?php endif; ?>
 
 <div class="row g-3">
     <div class="col-lg-8"><div class="card content-card">
