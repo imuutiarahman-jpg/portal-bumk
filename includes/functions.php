@@ -105,7 +105,8 @@ function last_id(): int
 }
 
 /**
- * Hitung ulang stok Qmas dari stok awal + pembelian - penjualan (termasuk hasil import).
+ * Hitung ulang stok Qmas dari stok awal + pembelian - penjualan (termasuk hasil import)
+ * - tukar barang - barang yang dititipkan ke Daqam.
  * Hanya pergerakan tanggal > opening_stock_date yang dihitung (jika tanggal stok awal diisi),
  * dan dibatasi hingga hari ini (<= NOW()). Dengan begitu pembelian backdated hanya
  * memengaruhi transaksi setelah tanggalnya, dan data sebelum stok awal tidak dikurangi dua kali.
@@ -137,6 +138,25 @@ function qmas_recalc_stock(): void
         $tukarSql = '';
     }
 
+    // Barang titipan ke Daqam sudah keluar dari gudang Qmas saat dititip,
+    // jadi stoknya dipotong di sini. Penjualan titipan tidak memotong stok lagi.
+    $titipSql = '';
+    try {
+        $adaTitip = row("SHOW TABLES LIKE 'qmas_consignment_items'");
+        if ($adaTitip) {
+            $titipSql = "
+             - COALESCE((
+                 SELECT SUM(i.`quantity`) FROM `qmas_consignment_items` i
+                 JOIN `qmas_consignments` c ON c.`id` = i.`consignment_id`
+                 WHERE i.`product_id` = p.`id`
+                   AND c.`consignment_date` <= NOW()
+                   AND (p.`opening_stock_date` IS NULL OR c.`consignment_date` > p.`opening_stock_date`)
+             ), 0)";
+        }
+    } catch (Throwable $e) {
+        $titipSql = '';
+    }
+
     run('UPDATE `qmas_products` p
          SET `stock` = GREATEST(0,
              p.`opening_stock`
@@ -154,7 +174,7 @@ function qmas_recalc_stock(): void
                    AND t.`transaction_date` <= NOW()
                    AND (p.`opening_stock_date` IS NULL OR t.`transaction_date` > p.`opening_stock_date`)
              ), 0)'
-        . $tukarSql .
+        . $tukarSql . $titipSql .
         ')');
 }
 
