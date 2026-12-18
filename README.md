@@ -17,6 +17,7 @@ Unit usaha: **Qmas Air Mineral**, **Suara Muhammadiyah (SM) Corner**, **Daqam Ca
    > Untuk data yang sudah memakai `opening_stock`, jalankan juga `sql/update_qmas_opening_stock_date.sql` (cukup sekali). Script ini menambah kolom `opening_stock_date`, mengisi stok awal penyeimbang, lalu menghitung ulang stok.
    > Jalankan pula `sql/update_qmas_pembelian_lunas.sql` (cukup sekali) untuk menambah kolom `lunas_date` pada nota pembelian, agar piutang ke supplier bisa dilunasi.
     > Jalankan `sql/update_qmas_titipan.sql` (cukup sekali) untuk membuat tabel fitur **Titipan ke Daqam**. Import `bumk_umgo.sql` terbaru sudah menyertakan tabel-tabel ini.
+    > Untuk database yang sudah punya tabel titipan dari versi sebelumnya, jalankan pula `sql/update_qmas_titipan_import_batch.sql` (cukup sekali) agar fitur **Import Titipan** bisa menimpa batch lama.
 4. Pastikan folder ini berada di `C:\xampp\htdocs\portal-bumk`.
 5. Buka di browser: **http://localhost/portal-bumk/**
 
@@ -88,7 +89,7 @@ Portal Utama (landing: header 80px, hero 280px, 3 kartu unit, footer 70px)
 - Laporan harian/mingguan/bulanan + export CSV (Excel), lengkap dengan TGL LUNAS, TGL SETOR, HPP, dan laba
 - **Import CSV**: upload hasil "Save as CSV" dari sheet *list order QMAS* (lihat bagian 7); tersedia pengaturan tahun default untuk tanggal tanpa tahun dan mode batch (timpa/simpan sebagai batch baru)
 - **Rekap Bulanan**: ringkasan per bulan dari 2025 s/d sekarang (omzet, tunai, transfer BSI/Muamalat, piutang belum lunas, laba) + export rekap CSV
-- **Titipan ke Daqam** (menu tersendiri): catat barang Qmas yang dititipkan di Daqam Caffe — **stok Qmas berkurang saat dititip** (ikut dihitung ulang oleh *Hitung Ulang Stok*), lalu **omzet & laba tercatat saat penjualan dilaporkan** (tidak masuk laporan/rekap/dashboard Qmas yang lama, supaya tidak dobel). Penjualan bisa dilaporkan bertahap/parsial per produk; sisa titipan = qty titip − terjual. Hasil penjualan disetor lewat menu yang sama (tunai/transfer + bank, bisa sebagian) — status **Belum terjual / Belum disetor / Setor sebagian / Lunas** dihitung otomatis. Setoran bisa dibatalkan; titipan hanya bisa dihapus jika belum ada penjualan/setoran (konfirmasi ketik nomor). Migrasi: `sql/update_qmas_titipan.sql`
+- **Titipan ke Daqam** (menu tersendiri): catat barang Qmas yang dititipkan di Daqam Caffe — **stok Qmas berkurang saat dititip** (ikut dihitung ulang oleh *Hitung Ulang Stok*), lalu **omzet & laba tercatat saat penjualan dilaporkan** (tidak masuk laporan/rekap/dashboard Qmas yang lama, supaya tidak dobel). Penjualan bisa dilaporkan bertahap/parsial per produk; sisa titipan = qty titip − terjual. Hasil penjualan disetor lewat menu yang sama (tunai/transfer + bank, bisa sebagian) — status **Belum terjual / Belum disetor / Setor sebagian / Lunas** dihitung otomatis. Setoran bisa dibatalkan; titipan hanya bisa dihapus jika belum ada penjualan/setoran (konfirmasi ketik nomor). Migrasi: `sql/update_qmas_titipan.sql`. **Import dari Google Sheets**: card *Import Titipan dari Google Sheets* di halaman yang sama menerima link sheet *REKAPAN TAGIHAN QMAS – DAQAM COFFE* — kolom `STOK MASUK` + harga dipakai sebagai sumber titipan, `STOK KELUAR` sebagai penjualan, `PELUNASAN` sebagai setoran; pratinjau dulu sebelum import, dan import ulang link yang sama menimpa batch lama (migrasi `sql/update_qmas_titipan_import_batch.sql`). Selisih yang ada di sheet (mis. sisa tagihan 7.154.000 vs hitungan baris 7.354.000) ditampilkan sebagai catatan, tidak dipaksakan.
 
 ### SM Corner
 - KPI: penjualan ritel, produk terlaris, low stock, nilai inventaris, pembelian bulan ini
@@ -144,6 +145,7 @@ portal-bumk/
     ├── update_qmas_opening_stock_date.sql  # tanggal stok awal + angka penyeimbang
     ├── update_qmas_pembelian_lunas.sql     # kolom lunas_date nota pembelian
     ├── update_qmas_titipan.sql              # tabel titipan Qmas di Daqam (juga ada di bumk_umgo.sql)
+    ├── update_qmas_titipan_import_batch.sql # kolom import_batch untuk import titipan dari Google Sheets
     ├── update_qmas_setor_tunai_lama.sql     # opsional: tunai lama → transfer
     ├── update_smcorner_lengkap.sql  # HPP + pembelian SM Corner
     └── update_sm_import_lengkap.sql # varian, riwayat stok, batch import katalog (opsional; otomatis saat pakai)

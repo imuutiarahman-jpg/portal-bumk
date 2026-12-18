@@ -11,10 +11,12 @@ CREATE TABLE IF NOT EXISTS `qmas_consignments` (
     `consignment_no` VARCHAR(40) NOT NULL UNIQUE,
     `consignment_date` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     `party` VARCHAR(120) NOT NULL DEFAULT 'Daqam Caffe',
+    `import_batch` VARCHAR(80) NULL,
     `notes` VARCHAR(255) NULL,
     `user_id` INT NULL,
     `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     KEY `idx_consignment_date` (`consignment_date`),
+    KEY `idx_consignment_batch` (`import_batch`),
     FOREIGN KEY (`user_id`) REFERENCES `users`(`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 

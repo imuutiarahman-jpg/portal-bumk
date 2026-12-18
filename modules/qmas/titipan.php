@@ -16,6 +16,13 @@ $tableOk = (bool) row("SHOW TABLES LIKE 'qmas_consignments'");
 if (!$tableOk) {
     $errors[] = 'Tabel titipan belum tersedia. Jalankan sql/update_qmas_titipan.sql terlebih dahulu.';
 }
+$hasBatch = false;
+if ($tableOk) {
+    try { $hasBatch = (bool) row("SHOW COLUMNS FROM qmas_consignments LIKE 'import_batch'"); } catch (Throwable $e) { $hasBatch = false; }
+}
+
+$sheetUrlDefault = 'https://docs.google.com/spreadsheets/d/13ufO9fdmayOt6KXWSIniyKbr9BBNl89l/edit?pli=1&gid=897898318#gid=897898318';
+$products = $tableOk ? all('SELECT * FROM qmas_products WHERE is_active=1 ORDER BY name') : [];
 
 function titipan_totals(int $id): array
 {
@@ -30,6 +37,213 @@ function titipan_status(array $tot): array
     if ($tot['sisa'] <= 0.009) return ['Lunas', 'success'];
     if ($tot['setor'] <= 0.009) return ['Belum disetor', 'warning'];
     return ['Setor sebagian', 'info'];
+}
+
+/* ---------- Helper impor Google Sheets ---------- */
+
+/** Nomor TP/TPS mengikuti tanggal transaksi (bukan tanggal hari ini). */
+function titipan_nomor(string $prefix, string $table, string $column, string $ymd): string
+{
+    $base = $prefix . '-' . $ymd . '-';
+    $last = (int) val(
+        "SELECT COALESCE(MAX(CAST(SUBSTRING_INDEX($column, '-', -1) AS UNSIGNED)), 0)
+         FROM $table WHERE $column LIKE ?",
+        [$base . '%']
+    );
+    for ($i = 1; $i <= 100; $i++) {
+        $no = $base . str_pad((string) ($last + $i), 4, '0', STR_PAD_LEFT);
+        if ((int) val("SELECT COUNT(*) FROM $table WHERE $column = ?", [$no]) === 0) return $no;
+    }
+    return $base . str_pad((string) ($last + 101), 4, '0', STR_PAD_LEFT);
+}
+
+/** Angka Rupiah dari sel ("Rp 17.000", " Rp - ", 17000, "1.000,5"). */
+function titipan_angka($raw): float
+{
+    $s = trim((string) $raw);
+    if ($s === '' || $s === '-' || strcasecmp(str_replace(' ', '', $s), 'Rp-') === 0) return 0;
+    $s = str_replace(['Rp', ' ', "\u{00A0}"], '', $s);
+    $s = str_replace('.', '', $s);
+    $s = str_replace(',', '.', $s);
+    return is_numeric($s) ? (float) $s : 0;
+}
+
+function titipan_bulan(string $nama): ?int
+{
+    $map = [
+        'JANUARI' => 1, 'FEBRUARI' => 2, 'MARET' => 3, 'APRIL' => 4, 'MEI' => 5, 'JUNI' => 6,
+        'JULI' => 7, 'AGUSTUS' => 8, 'SEPTEMBER' => 9, 'OKTOBER' => 10, 'NOVEMBER' => 11, 'DESEMBER' => 12,
+    ];
+    return $map[strtoupper(trim($nama))] ?? null;
+}
+
+/** "19 Jan 2026", "16 Des 26", "05 Okt 2026" -> YYYY-MM-DD. */
+function titipan_tanggal(string $raw, int $tahun, ?string $bulanBerjalan): ?string
+{
+    $raw = trim(str_replace(['"', "'"], '', $raw));
+    if ($raw === '') return null;
+    $bulan = ['jan' => 1, 'feb' => 2, 'mar' => 3, 'apr' => 4, 'mei' => 5, 'jun' => 6,
+              'jul' => 7, 'agu' => 8, 'ags' => 8, 'sep' => 9, 'okt' => 10, 'nov' => 11, 'des' => 12];
+    if (preg_match('/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4}|\d{2})(?!\d)/u', $raw, $m)) {
+        $bl = $bulan[substr(strtolower($m[2]), 0, 3)] ?? null;
+        if ($bl) {
+            $th = (int) $m[3];
+            if ($th < 100) $th += 2000;
+            return sprintf('%04d-%02d-%02d', $th, $bl, min(31, max(1, (int) $m[1])));
+        }
+    }
+    if ($bulanBerjalan) return $bulanBerjalan . '-' . date('t', strtotime($bulanBerjalan . '-01'));
+    return null;
+}
+
+/**
+ * Parse sheet "REKAPAN TAGIHAN QMAS – DAQAM COFFE".
+ * Sumber kebenaran titipan = kolom STOK MASUK + harga per produk.
+ */
+function titipan_parse_sheet(string $csv, array $products): array
+{
+    $bySku = [];
+    foreach ($products as $p) $bySku[strtoupper($p['sku'])] = $p;
+    $labelProduk = [
+        'GL PERDANA' => $bySku['QMS-G19'] ?? null,
+        'GL REFIL'   => $bySku['QMS-G19'] ?? null,
+        'GL'         => $bySku['QMS-G19'] ?? null,
+        '240 MIL'    => $bySku['QMS-G22'] ?? null,
+        '240ML'      => $bySku['QMS-G22'] ?? null,
+        '330 MIL'    => $bySku['QMS-330'] ?? null,
+        '330ML'      => $bySku['QMS-330'] ?? null,
+        '600 MIL'    => $bySku['QMS-B60'] ?? null,
+        '600ML'      => $bySku['QMS-B60'] ?? null,
+        '1,5 LITER'  => $bySku['QMS-B15'] ?? null,
+    ];
+    $skuStok = ['QMS-G19', 'QMS-G22', 'QMS-330', 'QMS-B60'];
+
+    $rows = [];
+    $tmp = fopen('php://temp', 'r+');
+    fwrite($tmp, $csv);
+    rewind($tmp);
+    while (($r = fgetcsv($tmp, 0, ',', '"', '\\')) !== false) {
+        $rows[] = array_map(static fn($v) => trim((string) $v), $r);
+    }
+    fclose($tmp);
+
+    $hIdx = -1;
+    foreach ($rows as $i => $r) {
+        if (in_array('TANGGAL', $r, true) && in_array('STOK MASUK', $r, true)) { $hIdx = $i; break; }
+    }
+    if ($hIdx < 0) return ['error' => 'Header TANGGAL / STOK MASUK tidak ditemukan pada sheet.'];
+
+    $header = $rows[$hIdx];
+    $labelRow = $rows[$hIdx + 1] ?? [];
+    $subRow = $rows[$hIdx + 2] ?? [];
+    for ($k = $hIdx + 1; $k <= min($hIdx + 4, count($rows) - 1); $k++) {
+        if (in_array('QTT', $rows[$k], true)) {
+            $labelRow = $rows[$k - 1] ?? [];
+            $subRow = $rows[$k];
+            break;
+        }
+    }
+    $hMap = [];
+    foreach ($header as $i => $v) if ($v !== '') $hMap[$v] = $i;
+    $groups = [];
+    foreach (['STOK MASUK' => 'masuk', 'STOK KELUAR' => 'keluar', 'STOK DAQAM' => 'daqam'] as $label => $key) {
+        if (!isset($hMap[$label])) return ['error' => 'Kolom ' . $label . ' tidak ditemukan.'];
+        $s = $hMap[$label];
+        $groups[$key] = [$s, $s + 1, $s + 2, $s + 3];
+    }
+    $tglIdx = $hMap['TANGGAL'] ?? 0;
+    $ketIdx = $hMap['KETERANGAN'] ?? 1;
+    $tagIdx = $hMap['TAGIHAN'] ?? null;
+    $bayarIdx = $hMap['PELUNASAN'] ?? null;
+    $sisaIdx = $hMap['SISA TAGIHAN'] ?? null;
+
+    $pairs = [];
+    for ($i = 0; $i < count($subRow) - 1; $i++) {
+        if (strtoupper($subRow[$i]) === 'QTT' && strtoupper($subRow[$i + 1]) === 'PRICE') {
+            $label = strtoupper(trim($labelRow[$i] ?? ''));
+            if (!empty($labelProduk[$label])) {
+                $pairs[] = ['qty' => $i, 'price' => $i + 1, 'product' => $labelProduk[$label]];
+            }
+        }
+    }
+    if (!$pairs) return ['error' => 'Pasangan QTT/PRICE produk tidak ditemukan.'];
+
+    $tahun = 0;
+    foreach ($rows as $r) {
+        $raw = (string) ($r[$tglIdx] ?? '');
+        if (preg_match('/\b(\d{4})\b/', $raw, $m)) $tahun = max($tahun, (int) $m[1]);
+        elseif (preg_match('/\b\d{1,2}\s+[A-Za-z]+\s+(\d{2})\b/u', $raw, $m)) $tahun = max($tahun, 2000 + (int) $m[1]);
+    }
+    if ($tahun < 2000) $tahun = (int) date('Y');
+
+    $titipan = []; $penjualan = []; $setoran = []; $peringatan = [];
+    $bulanJalan = null; $tanggalTerakhir = null; $sisaSheet = 0; $tanpaTanggal = 0;
+
+    foreach ($rows as $ri => $r) {
+        if ($ri <= $hIdx + 2) continue;
+        $rawTgl = (string) ($r[$tglIdx] ?? '');
+        $ket = (string) ($r[$ketIdx] ?? '');
+
+        if (preg_match('/^\W*(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\W*$/iu', $rawTgl, $m)) {
+            $bl = titipan_bulan($m[1]);
+            if ($bl) $bulanJalan = sprintf('%04d-%02d', $tahun, $bl);
+            continue;
+        }
+
+        $tgl = titipan_tanggal($rawTgl, $tahun, $bulanJalan);
+        if ($tgl) { $tanggalTerakhir = $tgl; $bulanJalan = substr($tgl, 0, 7); }
+        $tglPakai = $tgl ?: ($bulanJalan ? $bulanJalan . '-' . date('t', strtotime($bulanJalan . '-01')) : date('Y-m-d'));
+
+        $item = [];
+        foreach ($pairs as $pair) {
+            $qty = (int) round(titipan_angka($r[$pair['qty']] ?? ''));
+            if ($qty <= 0) continue;
+            $harga = titipan_angka($r[$pair['price']] ?? '');
+            if ($harga <= 0) $harga = (float) $pair['product']['price'];
+            $item[] = ['product' => $pair['product'], 'qty' => $qty, 'price' => $harga];
+        }
+        if ($item) {
+            $tagihan = 0;
+            foreach ($item as $it) $tagihan += $it['qty'] * $it['price'];
+            $sheetTag = $tagIdx !== null ? titipan_angka($r[$tagIdx] ?? '') : 0;
+            if ($sheetTag > 0 && abs($sheetTag - $tagihan) > 1) {
+                $peringatan[] = ($tgl ?: ($ket ?: 'baris ' . ($ri + 1))) . ': tagihan sheet ' . rupiah($sheetTag) . ' != qty × harga ' . rupiah($tagihan);
+            }
+            if (!$tgl) $tanpaTanggal++;
+            $titipan[] = ['date' => $tglPakai, 'items' => $item, 'tagihan' => $tagihan, 'ket' => $ket];
+        }
+
+        foreach ($groups['keluar'] as $k => $col) {
+            $qty = (int) round(titipan_angka($r[$col] ?? ''));
+            if ($qty <= 0) continue;
+            $p = $bySku[$skuStok[$k]] ?? null;
+            if ($p) $penjualan[] = ['date' => $tglPakai, 'product' => $p, 'qty' => $qty];
+        }
+
+        $bayar = $bayarIdx !== null ? titipan_angka($r[$bayarIdx] ?? '') : 0;
+        if ($bayar > 0) $setoran[] = ['date' => $tglPakai, 'amount' => $bayar, 'ket' => $ket];
+        if ($sisaIdx !== null) {
+            $v = titipan_angka($r[$sisaIdx] ?? '');
+            if ($v > 0) $sisaSheet = $v;
+        }
+    }
+
+    $totalTag = 0;
+    foreach ($titipan as $t) $totalTag += $t['tagihan'];
+    $totalBayar = 0;
+    foreach ($setoran as $s) $totalBayar += $s['amount'];
+    $hitung = max(0, $totalTag - $totalBayar);
+    if ($sisaSheet > 0 && abs($sisaSheet - $hitung) > 1) {
+        $peringatan[] = 'Sisa tagihan di sheet ' . rupiah($sisaSheet) . ' vs hitungan dari STOK MASUK − PELUNASAN ' . rupiah($hitung)
+            . ' (selisih ' . rupiah(abs($sisaSheet - $hitung)) . '). Import memakai hitungan dari baris.';
+    }
+    if ($tanpaTanggal) $peringatan[] = $tanpaTanggal . ' baris tidak bertanggal; tanggal diisi akhir bulan sesuai pembagian bulan di sheet.';
+
+    return [
+        'titipan' => $titipan, 'penjualan' => $penjualan, 'setoran' => $setoran,
+        'peringatan' => $peringatan, 'total_tag' => $totalTag, 'total_bayar' => $totalBayar,
+        'sisa' => $hitung, 'sisa_sheet' => $sisaSheet, 'tanggal_terakhir' => $tanggalTerakhir,
+    ];
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -207,11 +421,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         }
+
+    /* ---------- Pratinjau import Google Sheets ---------- */
+    } elseif ($action === 'preview_titipan') {
+        $url = trim((string) ($_POST['sheet_url'] ?? ''));
+        [$exportUrl, $batch, $urlError] = sheet_export_url($url);
+        if ($urlError !== '' || !$exportUrl) {
+            $errors[] = $urlError !== '' ? $urlError : 'Masukkan link Google Sheets.';
+        } else {
+            [$csv, $fetchError] = sheet_fetch_content($exportUrl);
+            if ($fetchError !== '') {
+                $errors[] = $fetchError;
+            } else {
+                $parsed = titipan_parse_sheet($csv, $products);
+                if (!empty($parsed['error'])) {
+                    $errors[] = $parsed['error'];
+                } else {
+                    $parsed['batch'] = $batch;
+                    $parsed['sheet_url'] = $url;
+                    $_SESSION['titipan_import'] = $parsed;
+                    flash_set('success', 'Pratinjau siap: ' . count($parsed['titipan']) . ' titipan, '
+                        . count($parsed['penjualan']) . ' penjualan, ' . count($parsed['setoran']) . ' setoran.');
+                }
+            }
+        }
+
+    /* ---------- Commit import ---------- */
+    } elseif ($action === 'import_titipan') {
+        if (!$hasBatch) $errors[] = 'Kolom import_batch belum ada. Jalankan sql/update_qmas_titipan_import_batch.sql terlebih dahulu.';
+        $imp = $_SESSION['titipan_import'] ?? null;
+        if (!$imp) $errors[] = 'Pratinjau tidak ditemukan. Klik Pratinjau lagi sebelum mengimpor.';
+
+        if (!$errors) {
+            $pdo = db();
+            $pdo->beginTransaction();
+            try {
+                // Timpa batch yang sama (kaskade: item, penjualan, setoran ikut terhapus).
+                run('DELETE FROM qmas_consignments WHERE import_batch=?', [$imp['batch']]);
+                $inserted = []; $insertedItems = [];
+
+                foreach ($imp['titipan'] as $t) {
+                    $no = titipan_nomor('TP', 'qmas_consignments', 'consignment_no', str_replace('-', '', $t['date']));
+                    run('INSERT INTO qmas_consignments (consignment_no,consignment_date,party,import_batch,notes,user_id,created_at) VALUES (?,?,?,?,?,?,NOW())',
+                        [$no, $t['date'] . ' ' . date('H:i:s'), 'Daqam Caffe', $imp['batch'], 'Import sheet: ' . ($t['ket'] ?: '-'), current_user()['id']]);
+                    $cid = last_id();
+                    $tagih = 0;
+                    foreach ($t['items'] as $it) {
+                        run('INSERT INTO qmas_consignment_items (consignment_id,product_id,quantity,unit_price,unit_cost,sold_quantity) VALUES (?,?,?,?,?,0)',
+                            [$cid, $it['product']['id'], $it['qty'], $it['price'], $it['product']['cost']]);
+                        $insertedItems[] = [
+                            'id' => last_id(), 'cid' => $cid, 'pid' => $it['product']['id'],
+                            'qty' => $it['qty'], 'price' => $it['price'],
+                        ];
+                        $tagih += $it['qty'] * $it['price'];
+                    }
+                    $inserted[] = ['id' => $cid, 'tagihan' => $tagih, 'date' => $t['date']];
+                }
+
+                // Penjualan: alokasi FIFO per produk ke item titipan tertua.
+                $stock = [];
+                foreach ($insertedItems as $it) {
+                    $stock[$it['pid']][] = ['id' => $it['id'], 'cid' => $it['cid'], 'remaining' => $it['qty'], 'price' => $it['price']];
+                }
+                $sales = $imp['penjualan'];
+                usort($sales, static fn($a, $b) => strcmp($a['date'], $b['date']));
+                foreach ($sales as $s) {
+                    $sisaQty = $s['qty'];
+                    $pid = $s['product']['id'];
+                    $slots = $stock[$pid] ?? [];
+                    foreach ($slots as &$slot) {
+                        if ($slot['remaining'] <= 0 || $sisaQty <= 0) continue;
+                        $ambil = min($sisaQty, $slot['remaining']);
+                        $subtotal = $ambil * $slot['price'];
+                        run('INSERT INTO qmas_consignment_sales (consignment_id,item_id,sale_date,quantity,unit_price,subtotal,user_id,created_at) VALUES (?,?,?,?,?,?,?,NOW())',
+                            [$slot['cid'], $slot['id'], $s['date'] . ' ' . date('H:i:s'), $ambil, $slot['price'], $subtotal, current_user()['id']]);
+                        run('UPDATE qmas_consignment_items SET sold_quantity=sold_quantity+? WHERE id=?', [$ambil, $slot['id']]);
+                        $slot['remaining'] -= $ambil;
+                        $sisaQty -= $ambil;
+                        if ($sisaQty <= 0) break;
+                    }
+                    unset($slot);
+                    $stock[$pid] = $slots;
+                }
+
+                // Setoran: alokasi FIFO ke tagihan titipan tertua.
+                $due = [];
+                foreach ($inserted as $c) $due[$c['id']] = $c['tagihan'];
+                $setoran = $imp['setoran'];
+                usort($setoran, static fn($a, $b) => strcmp($a['date'], $b['date']));
+                foreach ($setoran as $s) {
+                    $sisaNominal = $s['amount'];
+                    foreach ($due as $cid => $tagihan) {
+                        if ($tagihan <= 0.009 || $sisaNominal <= 0.009) continue;
+                        $ambil = min($sisaNominal, $tagihan);
+                        $no = titipan_nomor('TPS', 'qmas_consignment_settlements', 'settlement_no', str_replace('-', '', $s['date']));
+                        run('INSERT INTO qmas_consignment_settlements (settlement_no,consignment_id,setor_date,amount,method,bank,notes,user_id,created_at) VALUES (?,?,?,?,?,?,?,?,NOW())',
+                            [$no, $cid, $s['date'] . ' ' . date('H:i:s'), $ambil, 'tunai', null, 'Import sheet: ' . ($s['ket'] ?: 'Pembayaran'), current_user()['id']]);
+                        $due[$cid] -= $ambil;
+                        $sisaNominal -= $ambil;
+                        if ($sisaNominal <= 0.009) break;
+                    }
+                }
+
+                qmas_recalc_stock();
+                $pdo->commit();
+                unset($_SESSION['titipan_import']);
+                activity('qmas', 'Import titipan dari Google Sheets: ' . count($inserted) . ' titipan, '
+                    . rupiah($imp['total_tag']) . ' tagihan, ' . rupiah($imp['total_bayar']) . ' setoran');
+                flash_set('success', 'Import berhasil: ' . count($inserted) . ' titipan, ' . count($sales) . ' penjualan, '
+                    . count($setoran) . ' setoran. Stok Qmas sudah dihitung ulang.');
+                redirect('/modules/qmas/titipan.php');
+            } catch (Throwable $e) {
+                $pdo->rollBack();
+                $errors[] = 'Gagal mengimpor titipan: ' . $e->getMessage();
+            }
+        }
     }
 }
 
 /* ---------- Data tampilan ---------- */
-$products = $tableOk ? all('SELECT * FROM qmas_products WHERE is_active=1 ORDER BY name') : [];
+$preview = $_SESSION['titipan_import'] ?? null;
 
 $kpiTitip = $tableOk ? (float) val('SELECT COALESCE(SUM(quantity*unit_price),0) FROM qmas_consignment_items') : 0;
 $kpiJual  = $tableOk ? (float) val('SELECT COALESCE(SUM(subtotal),0) FROM qmas_consignment_sales') : 0;
@@ -470,6 +799,81 @@ require_once __DIR__ . '/../../includes/header.php';
                 </tbody>
             </table></div>
         </div>
+    </div>
+</div>
+
+<div class="card content-card mt-3">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span><i class="bi bi-cloud-download"></i> Import Titipan dari Google Sheets</span>
+        <span class="small text-muted">Sumber: REKAPAN TAGIHAN QMAS · DAQAM COFFE — kolom STOK MASUK</span>
+    </div>
+    <div class="card-body">
+        <form method="post" class="row g-2 align-items-end">
+            <?php csrf_field(); ?>
+            <input type="hidden" name="action" value="preview_titipan">
+            <div class="col-lg-9">
+                <label class="form-label small fw-semibold">Link Google Sheets</label>
+                <input name="sheet_url" class="form-control form-control-sm" value="<?= e($preview['sheet_url'] ?? $sheetUrlDefault) ?>" placeholder="https://docs.google.com/spreadsheets/d/.../edit#gid=...">
+            </div>
+            <div class="col-lg-3 d-grid"><button class="btn btn-sm btn-outline-primary"><i class="bi bi-eye"></i> Pratinjau</button></div>
+        </form>
+
+        <?php if (!$hasBatch): ?>
+            <div class="alert alert-warning small py-2 mt-3 mb-0">Kolom <code>import_batch</code> belum ada. Jalankan <code>sql/update_qmas_titipan_import_batch.sql</code> sekali sebelum mengimpor.</div>
+        <?php endif; ?>
+
+        <?php if ($preview): ?>
+        <div class="row g-2 mt-3 mb-3">
+            <div class="col-md-3"><div class="card bg-light border-0 p-2"><span class="small text-muted">TITIPAN</span><div class="fw-bold fs-5"><?= count($preview['titipan']) ?></div></div></div>
+            <div class="col-md-3"><div class="card bg-light border-0 p-2"><span class="small text-muted">TOTAL TAGIHAN</span><div class="fw-bold fs-6 text-success"><?= rupiah($preview['total_tag']) ?></div></div></div>
+            <div class="col-md-3"><div class="card bg-light border-0 p-2"><span class="small text-muted">TOTAL SETORAN</span><div class="fw-bold fs-6"><?= rupiah($preview['total_bayar']) ?></div></div></div>
+            <div class="col-md-3"><div class="card bg-light border-0 p-2"><span class="small text-muted">SISA (HITUNG BARIS)</span><div class="fw-bold fs-6 text-warning"><?= rupiah($preview['sisa']) ?></div></div></div>
+        </div>
+
+        <?php if ($preview['peringatan']): ?>
+            <div class="alert alert-warning small py-2"><b>Catatan data:</b><ul class="mb-0 ps-3"><?php foreach ($preview['peringatan'] as $p): ?><li><?= e($p) ?></li><?php endforeach; ?></ul></div>
+        <?php endif; ?>
+
+        <div class="row g-3">
+            <div class="col-lg-6">
+                <h6 class="fw-bold mb-2">Titipan dari STOK MASUK (<?= count($preview['titipan']) ?>)</h6>
+                <div class="table-responsive" style="max-height:300px"><table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Tanggal</th><th>Produk</th><th class="text-end">Qty</th><th class="text-end">Harga</th><th class="text-end">Tagihan</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($preview['titipan'] as $t): ?>
+                        <?php foreach ($t['items'] as $it): ?>
+                        <tr><td class="small"><?= e($t['date']) ?></td><td class="small"><?= e($it['product']['name']) ?></td><td class="text-end small"><?= angka($it['qty']) ?></td><td class="text-end small"><?= rupiah($it['price']) ?></td><td class="text-end small fw-semibold"><?= rupiah($it['qty'] * $it['price']) ?></td></tr>
+                        <?php endforeach; ?>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+            </div>
+            <div class="col-lg-6">
+                <h6 class="fw-bold mb-2">Penjualan & Setoran</h6>
+                <div class="table-responsive" style="max-height:300px"><table class="table table-sm mb-0">
+                    <thead class="table-light"><tr><th>Jenis</th><th>Tanggal</th><th>Keterangan</th><th class="text-end">Jumlah</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($preview['penjualan'] as $s): ?>
+                        <tr><td class="small">Penjualan</td><td class="small"><?= e($s['date']) ?></td><td class="small"><?= e($s['product']['name']) ?> · <?= angka($s['qty']) ?></td><td class="text-end small">-</td></tr>
+                    <?php endforeach; ?>
+                    <?php foreach ($preview['setoran'] as $s): ?>
+                        <tr><td class="small">Setoran</td><td class="small"><?= e($s['date']) ?></td><td class="small"><?= e($s['ket'] ?: 'Pembayaran') ?></td><td class="text-end small fw-semibold"><?= rupiah($s['amount']) ?></td></tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table></div>
+            </div>
+        </div>
+
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3">
+            <div class="small text-muted">Import ulang link yang sama akan menimpa batch lama (tidak dobel). Metode setoran diisi <b>Tunai</b> karena sheet tidak mencantumkan bank.</div>
+            <form method="post" onsubmit="return confirm('Import <?= count($preview['titipan']) ?> titipan dari sheet ini? Batch lama dengan link sama akan ditimpa.');">
+                <?php csrf_field(); ?>
+                <input type="hidden" name="action" value="import_titipan">
+                <input type="hidden" name="sheet_url" value="<?= e($preview['sheet_url']) ?>">
+                <button class="btn btn-sm fw-bold" style="background:var(--qmas);color:#fff" <?= !$hasBatch ? 'disabled' : '' ?> ><i class="bi bi-check2-circle"></i> Import <?= count($preview['titipan']) ?> Titipan</button>
+            </form>
+        </div>
+        <?php endif; ?>
     </div>
 </div>
 
