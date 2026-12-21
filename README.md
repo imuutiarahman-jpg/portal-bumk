@@ -90,6 +90,7 @@ Portal Utama (landing: header 80px, hero 280px, 3 kartu unit, footer 70px)
 - **Import CSV**: upload hasil "Save as CSV" dari sheet *list order QMAS* (lihat bagian 7); tersedia pengaturan tahun default untuk tanggal tanpa tahun dan mode batch (timpa/simpan sebagai batch baru)
 - **Rekap Bulanan**: ringkasan per bulan dari 2025 s/d sekarang (omzet, tunai, transfer BSI/Muamalat, piutang belum lunas, laba) + export rekap CSV
 - **Titipan ke Daqam** (menu tersendiri): catat barang Qmas yang dititipkan di Daqam Caffe — **stok Qmas berkurang saat dititip** (ikut dihitung ulang oleh *Hitung Ulang Stok*), lalu **omzet & laba tercatat saat penjualan dilaporkan** (tidak masuk laporan/rekap/dashboard Qmas yang lama, supaya tidak dobel). Penjualan bisa dilaporkan bertahap/parsial per produk; sisa titipan = qty titip − terjual. Hasil penjualan disetor lewat menu yang sama (tunai/transfer + bank, bisa sebagian) — status **Belum terjual / Belum disetor / Setor sebagian / Lunas** dihitung otomatis. Setoran bisa dibatalkan; titipan hanya bisa dihapus jika belum ada penjualan/setoran (konfirmasi ketik nomor). Migrasi: `sql/update_qmas_titipan.sql`. **Import dari Google Sheets**: card *Import Titipan dari Google Sheets* di halaman yang sama menerima link sheet *REKAPAN TAGIHAN QMAS – DAQAM COFFE* — kolom `STOK MASUK` + harga dipakai sebagai sumber titipan, `STOK KELUAR` sebagai penjualan, `PELUNASAN` sebagai setoran; pratinjau dulu sebelum import, dan import ulang link yang sama menimpa batch lama (migrasi `sql/update_qmas_titipan_import_batch.sql`). Selisih yang ada di sheet (mis. sisa tagihan 7.154.000 vs hitungan baris 7.354.000) ditampilkan sebagai catatan, tidak dipaksakan.
+- **Export Excel format "list orderan QMAS"**: tombol **Export Excel** di **Transaksi & Distribusi** menghasilkan XLSX 26 kolom mengikuti sheet *list orderan QMAS* (grup `PRODUK` dengan QTT/PRICE/HPP untuk GL 19L, 240ml, 330ml, 600ml, 1,5L; `LABA/RUGI`; `CASH`/`BANK`/`TAGIHAN`; `KET`), lengkap dengan `BULAN ...` dan `TOTAL PRODUK TERJUAL`/`TOTAL PENJUALAN` per bulan. Semua transaksi diekspor; titipan Daqam tidak disertakan. Endpoint: `modules/qmas/export_orderan.php`, writer: `export_xlsx_orderan()` di `includes/xlsx_writer.php`.
 
 ### SM Corner
 - KPI: penjualan ritel, produk terlaris, low stock, nilai inventaris, pembelian bulan ini
@@ -130,7 +131,7 @@ portal-bumk/
 │   ├── auth/        login, logout
 │   ├── portal/      landing
 │   ├── superadmin/  dashboard omzet gabungan
-│   ├── qmas/        dashboard, transaksi, stok, pembelian, titipan, laporan, rekap, import, import_pembelian
+│   ├── qmas/        dashboard, transaksi, export_orderan, stok, pembelian, titipan, laporan, rekap, import, import_pembelian
 │   ├── smcorner/    dashboard, produk, pembelian, kasir, laporan, rekap, import_katalog
 │   └── daqam/       dashboard, kasir, menu, bahanbaku, shift, laporan
 ├── contoh/contoh_import_qmas.csv   # template CSV contoh

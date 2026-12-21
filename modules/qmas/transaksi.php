@@ -179,6 +179,7 @@ require_once __DIR__ . '/../../includes/header.php';
         <button type="button" class="btn btn-sm text-white" style="background:var(--qmas)" data-bs-toggle="modal" data-bs-target="#transaksiModal"><i class="bi bi-plus-lg"></i> Transaksi Baru</button>
         <a href="<?= base_url('/modules/qmas/invoice.php') ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-file-earmark-text"></i> Invoice</a>
         <a href="<?= base_url('/modules/qmas/setor.php') ?>" class="btn btn-sm btn-outline-info"><i class="bi bi-bank"></i> Setor Semua Tunai</a>
+        <a href="<?= base_url('/modules/qmas/export_orderan.php') ?>" class="btn btn-sm btn-outline-success" title="Export XLSX dengan kolom format list orderan QMAS"><i class="bi bi-file-earmark-excel"></i> Export Excel</a>
     </div>
 </div>
 
